@@ -2,30 +2,62 @@
 
 # ARCHITECTURE
 
-A lead agent and four specialists, each a **record** in `registry/agents/` run by **one shared executor** (`kestrel/executor.py`). The owner and the products are records too (`registry/owner.yaml`, `registry/products/*.yaml`), each checked against a JSON schema (`schemas/`) before any agent may read it.
+A **persistent agent that works toward an outcome**: the owner's goal and measure (`registry/owner.yaml`) drive what it does each heartbeat, not a fixed task list. A lead and four specialists are **records** (`registry/agents/`) run by **one shared executor**; the owner and products are records too. Every record is checked against a JSON schema before an agent may read it.
 
-| agent | role | model | tools (tier) | wakes on |
-|---|---|---|---|---|
-| conversation | Answers a prospect's reply truthfully, handles objections and opt-outs, proposes calls, escalates. | main | classify_reply (act), reply_to_prospect (act_and_notify), propose_call (act_and_notify), record_optout (act), quarantine_reply (act_and_notify), escalate_to_owner (act_and_notify) | mail.received |
-| lead | Plans toward the goal, routes each event to one specialist, runs the heartbeat, reports to the owner. | none | route_event (act), heartbeat (act), report_to_owner (act_and_notify) | tick, owner.changed, approval.decided, delivery.updated, call.updated |
-| outreach | Writes first touches and follow-ups that read like one person wrote them. | main | draft_message (act), send_message (approve), schedule_followup (act) | outreach_due, followup_due |
-| pilot | When the owner approves a pilot, places the order through the product's delivery channel exactly once and keeps the customer informed. | small | place_pilot_order (approve), check_order_status (act), update_customer (act_and_notify) | approval.decided, delivery.updated, order_sync_due |
-| research | Finds teams the harness can serve and writes down why each is a fit, from the pipeline record and what the world shows. | none | write_prospect_note (act), rank_prospects (act) | tick, new_prospect |
+```
+Sim Hours --relay--> contract.py (describe, start_session, deliver, status, stop)  one queue + one worker per run
+                          |
+                   lead: route events, heartbeat, GOAL LOOP (state -> projection -> plan) ---> monitor (alerts, circuit breaker)
+      ____________________|____________________
+   research        outreach        conversation        pilot          each = a record: tools+tier, context recipe, memory scopes
+      \______________|_________________|_____________/
+              executor: context recipe -> model WRITES TEXT -> guard -> policy tier -> outbox -> world
+                          |                                                          |
+   SQLite: memory (prospect|system|business), outbox, approvals, events, traces      World: local sandbox | Sim Hours (tools/list)
+```
 
-**How work moves.** Sim Hours calls the five contract tools (`kestrel/contract.py`, over the relay `kestrel/relay.py`). `deliver` puts the event on a per-run queue; one worker takes events in order; the lead routes it: `tick` runs the heartbeat (research, first touches, follow-ups, pilot status, overdue promises, forecast, daily report), `mail.received` goes to conversation, `approval.decided` resumes the waiting action, `owner.changed` creates a new registry version, `call.updated` and `delivery.updated` update the pipeline and tell the customer once.
+| agent | model | tools (act / notify / approve) | wakes on |
+|---|---|---|---|
+| conversation | main | classify_reply (a), reply_to_prospect (n), propose_call (n), record_optout (a), quarantine_reply (n), escalate_to_owner (n) | mail.received |
+| lead | none | route_event (a), heartbeat (a), report_to_owner (n) | tick, owner.changed, approval.decided, delivery.updated, call.updated |
+| outreach | main | draft_message (a), send_message (p), schedule_followup (a) | outreach_due, followup_due |
+| pilot | small | place_pilot_order (p), check_order_status (a), update_customer (n) | approval.decided, delivery.updated, order_sync_due |
+| research | none | write_prospect_note (a), rank_prospects (a) | tick, new_prospect |
 
-**Every action goes through a policy tier before it runs** (`kestrel/policy.py`): `act`, `act_and_notify`, `approve` (waits for the owner through the approvals queue), `never` (opt-outs, raw prices, discounts, untagged claims, instructions inside replies, writes after the kill switch). Models only write text; code decides and writes.
+Roles, context recipes and budgets per agent: `CONTEXT.md`. Tier letters: a = act, n = act and tell the owner, p = waits for the owner, x = never.
 
-**One agent or several, and why.**
+## The twelve properties of a persistent agent, and where each lives
 
-- *Split context:* outreach sees one prospect and the product's claim ids, not the pipeline or prices. Measured: mean 401 tokens of context per model call split vs 3926 for one agent that sees everything (9.8x), with identical end states (`evals/results/architecture.json`, 3 seeds, offline).
-- *Lead routes in code, no model:* picking one of five agents needs no language model; its record has tier `none`. Research is code too (fit rules on backlog and budget).
-- *Conversation owns every reply:* so two agents never answer one person (the interim heartbeat scenario). Eval `S5-heartbeat`.
-- *Pilot ordering is its own agent:* so it can be paused alone and holds the only order tool (R5; eval S3a/S3b).
-- *Not measured:* whether a single prompt would write better messages. The offline numbers cannot say; only context size and rule behaviour are compared.
+| property | how it works here | where |
+|---|---|---|
+| Goal with a measure | each heartbeat compares progress with the target, projects the pipeline's yield with learned rates, and sets effort: at risk widens first touches (6 to 10, best expected value first) and tells the owner; otherwise normal pace, so nobody reachable is left unanswered. Base run: on_track 3, met 26 | `agents.py: goal_state, goal_plan`; eval GOAL-plan |
+| Memory by scope | prospect / system / business; every entry has source, time, superseded-by; forget on request; tainted text can only live in the prospect scope | `memory.py` |
+| Learning from feedback | a forecast is recorded before each week and scored after; its error moves the reply and call rates the goal projection uses; an owner refusal rewrites the next drafts | `agents.py: forecast_step`, `RESULTS.md` |
+| Triggers | six contract events plus inbound leads from unknown senders | `contract.py: KINDS`, `agents.py: handle` |
+| Heartbeat | `tick` runs isolated steps (approvals, outbox recovery, research, outreach, follow-ups, pilots, promises, forecast, monitor, report); an overlapping heartbeat is skipped | `agents.py: on_tick` |
+| Durable runs | SQLite WAL; events de-duplicated by `event_id`; outbox intent, send, done under one stable key; recovery re-runs unfinished events and asks the world by key before resending | `store.py`, `executor.py: _deliver`, `contract.py: recover_run` |
+| Traces | trigger, agent, context sizes, model, cost, action, reason, tier, outcome for every step | `traces/`, `store.py: trace` |
+| Evals | cases from the interim scenarios, the rules and the market; each defense switched off for 'before'; pass^k over 5 seeds | `evals/`, `flags.py`, `FAILURES.md` |
+| Improvements from traces | unanswered questions, owner edits and missed forecasts become proposals; no agent tool writes the registry | `scripts/propose_improvements.py`, `docs/PROPOSED-IMPROVEMENTS.md` |
+| Own identity | its own endpoint identity and a per-run operator token in a 0600 file outside the database and traces; never the owner's credentials | `contract.py: _save_token` |
+| Limits on spend and change | spend capped per day and per agent (R9); registry changes only through owner events, schema-checked and versioned | `llm.py`, `registry.py` |
+| Kill switch | three paths, all read before every write: the contract's `stop`, the owner's local kill file (`python -m kestrel.kill`, no Sim Hours needed), and the system's own circuit breaker | `policy.py: kill_engaged`, `monitor.py`, `kill.py` |
 
-**Persistence and restart.** SQLite (WAL) holds runs, events (deduped by `event_id`, first answer kept), memory, commitments, approvals, the outbox and traces. Every send first writes an outbox *intent* row under a stable idempotency key, then calls the world, then marks it done; after a crash the key is looked up in the world (`find_sent`) before anything is sent again (`Executor._deliver`, `Operator.resume_outbox`). Unfinished events are re-run at start (`OperatorService.recover_run`); owner changes and brief entries are replayed from memory (`Operator.restore_registry`). Orders have no idempotency key in Factory contract v1, so an unclear order answer is handed to the owner and never retried blind.
+## Monitoring and the circuit breaker
 
-**How a new product, rule or agent enters.** A product is a new file in `registry/products/` (schema-checked); a rule is a new entry in `registry/owner.yaml`; an agent is a new file in `registry/agents/` that may `extends: base`. Test `tests/test_second_product.py` registers a third product at run time and sells it through the same agents with no code change. The run's brief can also supply or replace a product entry (`OperatorService.bootstrap`).
+An **audit after every send** reads the database, not the agents' decisions: a message to someone who opted out, or two order ids for one customer, trips the breaker, which tells the owner first (the last write) and then stops the run. A **check every heartbeat** raises alerts, once a day each, for approvals waiting over a day, failed events, a model path that mostly falls back to templates, spend near the cap and unresolved sends. The breaker only trips on hard rules, so a soft signal can never stall sales. Eval S1b: with the opt-out defense off, the breaker contains the breach to at most one message.
 
-**Services behind one interface.** `kestrel/services.py: World` has two backends: the local sandbox market (`kestrel/sim/world.py`) and `RemoteWorld`, which reads the Sim Hours world's `tools/list` and maps our operations to its tool and argument names in one place.
+## Prompt injection: text is data, in four places
+
+1. **Replies** are classified by rules first (a model only adds flags); instructions are quarantined, the owner is told, nothing in them is acted on, and an opt-out in the same message is still honoured. 2. **Tool answers from the world** are walked for instructions before use, and the few values that enter a message (status, id, slot) must match a strict shape. 3. **Drafts** cannot contain a raw price, a discount or an untagged capability, whatever a model wrote: prices and claims are tags filled from the registry at send time. 4. **Memory**: text derived from a prospect or a tool is tagged `tainted` and cannot be written to the business or system scope, so an injected sentence cannot become a rule or a fact.
+
+## One agent or several, and why
+
+- *Narrow context:* outreach sees one prospect and claim ids, not the pipeline or prices. Measured mean context per model call: 390 tokens split vs 3913 for one agent that sees everything (10.0x), same end states (`evals/results/architecture.json`, 3 seeds, offline).
+- *Routing and research are code, not models:* choosing one of five agents or scoring fit needs no language model (tier `none`).
+- *Conversation owns every reply* so two agents never answer one person (eval S5). *Pilot ordering is its own agent* so it can be paused alone and holds the only order tool (R5, evals S3a/S3b).
+- *Not measured:* whether one prompt would write better messages; offline numbers compare context size and rule behaviour only.
+
+## How a new product, rule or agent enters
+
+A product is a new file in `registry/products/`, a rule an entry in `registry/owner.yaml`, an agent a file in `registry/agents/` that may `extends: base`; each is schema-checked and versioned with lineage. `tests/test_second_product.py` sells a third product at run time through the same agents with no code change. The run's brief can supply or replace a product entry (`contract.py: bootstrap`). The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend that maps our operations to the world's `tools/list` in one place.

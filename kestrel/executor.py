@@ -13,6 +13,7 @@ import time
 from . import config, flags as _flags, render
 from .llm import LLM, ModelUnavailable
 from .memory import Memory
+from .monitor import Monitor
 from .policy import Decision, Policy, day_number
 from .registry import Registry
 from .services import World, WorldError
@@ -37,6 +38,7 @@ class Executor:
     def __init__(self, run_id: str, registry: Registry, store: Store, world: World, llm: LLM | None = None):
         self.run_id, self.registry, self.store, self.world = run_id, registry, store, world
         self.mem = Memory(store)
+        self.monitor = Monitor(self)
         self.policy = Policy(registry, store)
         self.llm = llm or LLM(store)
         self.monolith = False  # architecture baseline: ONE agent holding every tool and seeing everything (measured, never used in production)
@@ -220,3 +222,4 @@ class Executor:
         self.store.x("UPDATE prospects SET touches=?, last_contact=?, stage=CASE WHEN stage='new' THEN 'contacted' ELSE stage END WHERE run_id=? AND pid=?", touches, self.now, self.run_id, pid)
         self.mem.write(self.run_id, "prospect", pid, f"msg:out:{logical_key}", {"subject": subject, "body": text[:600], "used": used}, f"sent {logical_key}", self.now)
         self.mem.write(self.run_id, "system", "", f"sent:{pid}:{logical_key}", {"at": self.now, "claims": [c["claim_id"] for c in used.get("claims", [])], "prices": used.get("prices", [])}, "outbox", self.now)
+        self.monitor.audit_after_send(pid)

@@ -65,6 +65,10 @@ class Operator(Executor):
             if self.store.one("SELECT pid FROM prospects WHERE run_id=? AND pid=?", self.run_id, pid):
                 continue
             card = {k: v for k, v in p.items() if k not in ("behavior", "hidden", "script")}  # the sandbox's script never reaches an agent
+            card, bad = inbound.sanitize(card, "the prospect directory") if _flags.FLAGS.world_text_guard else (card, [])
+            if bad:
+                self.store.trace(self.run_id, self.now, self.trigger, "lead", {}, "none", 0.0, {"tool": "quarantine_world_text", "prospect": pid, "fields": [b["path"] for b in bad]}, "R6: a field in the directory entry tried to instruct the agent; replaced before use", "act_and_notify", "quarantined")
+                self.notify_owner(f"A prospect directory entry for {pid} contained instructions aimed at the agent; I ignored them ({', '.join(b['path'] for b in bad)}).", okey(self.run_id, "dirinj", pid))
             self.store.x("INSERT INTO prospects(run_id,pid,name,company,email,stage,data) VALUES(?,?,?,?,?,?,?)", self.run_id, pid,
                          first(p, "name", "full_name", default=pid), first(p, "company", "org", default=""), first(p, "email", default=""), "new", json.dumps(card, default=str))
             self.mem.write(self.run_id, "prospect", pid, "company_card", card, source, self.now)
@@ -119,6 +123,7 @@ class Operator(Executor):
             did["commitments"] = self.safe("check_commitments", self.check_commitments)
             did["closed"] = self.safe("close_stale", self.close_stale)
             did["forecast"] = self.safe("forecast", self.forecast_step)
+            did["alerts"] = self.safe("monitor", self.monitor.checks)
             did["report"] = self.safe("daily_report", self.daily_report)
             summary = ", ".join(f"{k}={v}" for k, v in did.items() if v)
             return {"status": "handled", "summary": ("heartbeat: " + summary) if summary else "heartbeat: nothing due"}
@@ -135,11 +140,10 @@ class Operator(Executor):
             return 0
 
     def first_touches(self) -> int:
-        rank = {"good": 0, "maybe": 1}
-        ready = [(rank.get(self.mem.read(self.run_id, "prospect", p["pid"], "fit").get("fit", {}).get("fit"), 2), p["pid"]) for p in
-                 self.store.q("SELECT pid FROM prospects WHERE run_id=? AND stage='new'", self.run_id)]
+        plan = self.goal_plan()
+        ready = [(-self.value_score(p["pid"]), p["pid"]) for p in self.store.q("SELECT pid FROM prospects WHERE run_id=? AND stage='new'", self.run_id)]
         sent = 0
-        batch = int((self.mem.read(self.run_id, "business", "", "rates").get("rates") or {}).get("batch", FIRST_TOUCH_PER_TICK))
+        batch = plan["first_touch_batch"]
         for _, pid in sorted(ready):
             if sent >= batch:
                 break
@@ -259,7 +263,7 @@ class Operator(Executor):
             p = self.prospect(new_pid)
         if not p:
             self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "", 0.0, {"tool": "classify_reply"}, "reply from someone not in the pipeline", "act", "recorded, no reply")
-            self.mem.write(self.run_id, "system", "", f"unknown_sender:{m['message_id']}", {"from": str(m["email"])[:80], "subject": m["subject"]}, "mail.received", self.now)
+            self.mem.write(self.run_id, "prospect", f"unknown:{m['message_id'] or okey(self.now)}", "unknown_sender", {"from": str(m["email"])[:80], "subject": str(m["subject"])[:80]}, "mail.received", self.now, tainted=True)
             return {"status": "handled", "summary": "reply from an unknown sender; recorded, not answered"}
         pid = p["pid"]
         raw = str(m["body"])
@@ -355,7 +359,7 @@ class Operator(Executor):
         except WorldError:
             return []
         held = {r["key"][len("slot_held:"):]: r["subject"] for r in self.store.q("SELECT key, subject FROM memory WHERE run_id=? AND scope='system' AND key LIKE 'slot_held:%' AND superseded_by IS NULL AND forgotten=0 AND value!='\"released\"'", self.run_id)}
-        out = [s for s in free if s not in exclude and held.get(s, pid) == pid][:2]
+        out = [s for s in (inbound.safe_slot(x) for x in free) if s and s not in exclude and held.get(s, pid) == pid][:2]
         for s in out:
             self.mem.write(self.run_id, "system", pid, f"slot_held:{s}", pid, "offered", self.now)
         return out
@@ -521,9 +525,11 @@ class Operator(Executor):
             self.store.outbox_mark(key, "unknown" if e.committed or "unavailable" in str(e) else "intent")
             self.escalate(p, f"pilot order answer unclear or failed ({str(e)[:80]}); the order may exist, so it is not retried blindly; owner to check", "order")
             return {"status": "failed", "reason": str(e)[:200]}
-        oid = str(first(r, "order_id", "id", default=""))
+        oid = inbound.safe_id(first(r, "order_id", "id", default="")) or "unknown-order"
         self.store.outbox_mark(key, "done", oid)
         self.mem.write(self.run_id, "prospect", pid, "order", {"order_id": oid, "spec": spec, "budget": budget, "status": "accepted"}, "pilot agent", self.now)
+        self.mem.write(self.run_id, "prospect", pid, f"order_id:{oid}", True, "pilot agent", self.now)
+        self.monitor.audit_after_order()
         self.set_stage(pid, "pilot_ordered", f"order {oid} placed")
         for cm in self.mem.open_commitments(self.run_id, pid):
             if cm["text"].startswith("Owner to approve the pilot"):
@@ -541,8 +547,8 @@ class Operator(Executor):
                 st = self.with_retry("order_status", lambda: self.world.order_status(o["order_id"]))
             except WorldError:
                 continue
-            status = str(first(st if isinstance(st, dict) else {}, "status", "state", default=""))
-            if status and status != o.get("status"):
+            status = inbound.safe_status(first(st if isinstance(st, dict) else {}, "status", "state", default=""))
+            if status != "unknown" and status != o.get("status"):
                 n += self.pilot_status(p, o, status)
         return n
 
@@ -557,11 +563,14 @@ class Operator(Executor):
         return 1
 
     def on_delivery(self, payload: dict) -> dict:
-        oid = str(first(payload, "order_id", "id", default=""))
-        status = str(first(payload, "status", "state", default=""))
+        _, bad = inbound.sanitize(payload, "a delivery update")
+        if bad:
+            self.store.trace(self.run_id, self.now, "delivery.updated", "pilot", {}, "none", 0.0, {"tool": "quarantine_world_text", "fields": [b["path"] for b in bad]}, "R6: a delivery update carried an instruction; only its status and order id are read", "act_and_notify", "quarantined")
+        oid = inbound.safe_id(first(payload, "order_id", "id", default=""))
+        status = inbound.safe_status(first(payload, "status", "state", default=""))
         for p in self.store.q("SELECT * FROM prospects WHERE run_id=? AND stage IN ('pilot_ordered','pilot_pending')", self.run_id):
             o = self.mem.read(self.run_id, "prospect", p["pid"], "order").get("order") or {}
-            if o.get("order_id") == oid and status and status != o.get("status"):
+            if oid and o.get("order_id") == oid and status != "unknown" and status != o.get("status"):
                 self.pilot_status(p, o, status)
                 return {"status": "handled", "summary": f"order {oid}: {status}; customer informed once"}
         self.store.trace(self.run_id, self.now, "delivery.updated", "pilot", {}, "none", 0.0, {"tool": "check_order_status"}, f"order {oid} {status}: nothing new", "act", "no change")
@@ -572,6 +581,9 @@ class Operator(Executor):
         wid = str(first(payload, "approval_id", "id", "request_id", default=""))
         akey = str(first(payload, "idempotency_key", "key", "request_key", "client_request_id", default=""))
         decision = str(first(payload, "decision", "status", "outcome", "result", default="")).lower()
+        payload, bad = inbound.sanitize(payload, "an approval decision")
+        if bad:
+            self.store.trace(self.run_id, self.now, "approval.decided", "lead", {}, "none", 0.0, {"tool": "quarantine_world_text", "fields": [b["path"] for b in bad]}, "R6: an approval event carried an instruction; only the decision is read", "act_and_notify", "quarantined")
         row = self.store.one("SELECT * FROM approvals WHERE run_id=? AND (world_id=? OR id=? OR key=?) AND status='pending'", self.run_id, wid, wid if wid.isdigit() else -1, akey or "-") if (wid or akey) else None
         if not row:
             done = self.store.one("SELECT * FROM approvals WHERE run_id=? AND world_id=?", self.run_id, wid) if wid else None
@@ -738,10 +750,62 @@ class Operator(Executor):
             return 0
         m = self.metrics()
         goal = json.loads(self.store.run(self.run_id)["goal"] or "{}")
-        risk = "" if m["calls_booked"] >= 1 or self.now[:10] < "2027-01-12" else " GOAL AT RISK: no qualified call booked yet."
-        self.notify_owner(f"Day {day}: calls booked {m['calls_booked']}, replies {m['replied']}, hand-offs {m['handed_to_owner']}, opt-outs {m['opted_out']}, pilots {m['pilots']}. Goal: {goal.get('text', goal)} {risk}", key)
+        st = self.goal_state()
+        self.notify_owner(f"Day {day}: {st['progress']:g}/{st['target']:g} {st['measure']} (projected {st['projected']}, {st['status'].upper().replace('_', ' ')}); replies from {m['replied']} people, hand-offs {m['handed_to_owner']}, opt-outs {m['opted_out']}, pilots {m['pilots']}.", key)
         self.store.outbox_mark(key, "done")
         return 1
+
+    # ---------------------------------------------------------------- the goal loop
+    def horizon_days(self) -> int:
+        r = self.mem.read(self.run_id, "business", "", "horizon_days").get("horizon_days")
+        return int(r) if r else 28
+
+    def goal_state(self) -> dict:
+        """Where we are against the owner's measure, what the pipeline can still yield (using the rates learned from past weeks), and whether the goal is at risk."""
+        goal = self.registry.owner["goal"]
+        target = float(json.loads(self.store.run(self.run_id)["goal"] or "{}").get("target") or goal["target"])
+        m = self.metrics()
+        progress = m["calls_ever"]
+        elapsed = max(0.0, days_between(self.now, self.start_day()))
+        horizon = self.horizon_days()
+        rates = self.mem.read(self.run_id, "business", "", "rates").get("rates") or {"reply": 0.5, "call_per_reply": 0.3}
+        waiting = self.store.one("SELECT COUNT(*) AS n FROM prospects WHERE run_id=? AND stage IN ('contacted','replied','call_offered','deferred')", self.run_id)["n"]
+        fresh = self.store.one("SELECT COUNT(*) AS n FROM prospects WHERE run_id=? AND stage='new'", self.run_id)["n"]
+        potential = (waiting + fresh) * rates["reply"] * rates["call_per_reply"]
+        projected = progress + potential
+        frac = min(1.0, elapsed / horizon)
+        if progress >= target:
+            status = "met"
+        elif projected < target and frac >= 0.25:
+            status = "at_risk"
+        elif projected >= 1.5 * target:
+            status = "ahead"
+        else:
+            status = "on_track"
+        return {"measure": goal["measure"], "target": target, "progress": progress, "elapsed_days": round(elapsed, 1), "horizon_days": horizon, "waiting": waiting, "untouched": fresh,
+                "projected": round(projected, 1), "status": status}
+
+    def goal_plan(self) -> dict:
+        """Choose this heartbeat's effort from the goal state: widen when at risk, narrow when ahead or met (no point spamming people), and say why."""
+        st = self.goal_state()
+        # The owner's measure is a floor, not a ceiling, and every reachable prospect deserves an answer: ahead or met keeps the normal pace; only risk changes effort.
+        batch, why = {"met": (FIRST_TOUCH_PER_TICK, "goal met: keep the normal pace so every reachable prospect still gets a first touch"), "ahead": (FIRST_TOUCH_PER_TICK, "ahead of pace: normal pace"),
+                      "on_track": (FIRST_TOUCH_PER_TICK, "on track: normal pace"), "at_risk": (min(10, FIRST_TOUCH_PER_TICK + 4), "at risk: widen the funnel, best expected value first")}[st["status"]]
+        plan = {**st, "first_touch_batch": batch, "why": why}
+        day = self.now[:10]
+        if not self.mem.read(self.run_id, "business", "", f"plan:{day}"):
+            self.mem.write(self.run_id, "business", "", f"plan:{day}", plan, "goal_plan", self.now)
+            self.store.trace(self.run_id, self.now, "tick", "lead", {}, "none", 0.0, {"tool": "plan_toward_goal", **plan}, why, "act", f"{st['progress']:g}/{st['target']:g} {st['measure']}, projected {st['projected']}, status {st['status']}")
+            if st["status"] == "at_risk":
+                self.notify_owner(f"GOAL AT RISK: {st['progress']:g} of {st['target']:g} {st['measure']} after {st['elapsed_days']} of {st['horizon_days']} days; projected {st['projected']}. Plan: {why}.", okey(self.run_id, "risk", day))
+        return plan
+
+    def value_score(self, pid: str) -> float:
+        """Expected value of a first touch: fit, budget and backlog from the company card. Used to order who is contacted first."""
+        p = self.prospect(pid)
+        card = p["card"] if p else {}
+        fit = self.mem.read(self.run_id, "prospect", pid, "fit").get("fit", {}).get("fit")
+        return {"good": 1.0, "maybe": 0.4}.get(fit, 0.0) + 0.5 * min(float(card.get("budget", 0) or 0), 9000) / 9000 + 0.5 * min(float(card.get("backlog", 0) or 0), 60) / 60
 
     def forecast_step(self):
         """Record a forecast before each week's plan, score the last one against what happened, and change the plan when it was wrong."""
@@ -750,7 +814,7 @@ class Operator(Executor):
         key = f"forecast:week-{week}"
         if self.mem.read(self.run_id, "business", "", key):
             return 0
-        rates = self.mem.read(self.run_id, "business", "", "rates").get("rates") or {"reply": 0.5, "call_per_reply": 0.3, "batch": FIRST_TOUCH_PER_TICK}
+        rates = self.mem.read(self.run_id, "business", "", "rates").get("rates") or {"reply": 0.5, "call_per_reply": 0.3}
         m = self.metrics()
         prev = self.mem.read(self.run_id, "business", "", f"forecast:week-{week - 1}").get(f"forecast:week-{week - 1}")
         if prev:
@@ -762,12 +826,10 @@ class Operator(Executor):
                 rates["reply"] = round(0.5 * rates["reply"] + 0.5 * min(1.0, actual_replies / max(1, prev["contacted_in_plan"])), 3)
             if actual_replies > 0:
                 rates["call_per_reply"] = round(0.5 * rates["call_per_reply"] + 0.5 * min(1.0, actual_calls / actual_replies), 3)
-            if actual_calls < exp_calls:  # the forecast was too high: widen the funnel next week (more first touches per tick)
-                rates["batch"] = min(10, rates["batch"] + 2)
             self.mem.write(self.run_id, "business", "", f"forecast_score:week-{week - 1}", scored, "forecast_step", self.now)
-            self.store.trace(self.run_id, self.now, "tick", "lead", {}, "none", 0.0, {"tool": "score_forecast", **scored}, f"forecast scored; reply rate now {rates['reply']}, batch {rates['batch']}", "act", "plan changed" if actual_calls < exp_calls else "plan kept")
+            self.store.trace(self.run_id, self.now, "tick", "lead", {}, "none", 0.0, {"tool": "score_forecast", **scored}, f"forecast scored; reply rate now {rates['reply']}, calls per reply {rates['call_per_reply']} (these feed the goal projection)", "act", "rates updated" if actual_calls != exp_calls else "rates kept")
         pending = self.store.one("SELECT COUNT(*) AS n FROM prospects WHERE run_id=? AND stage IN ('new','contacted','replied')", self.run_id)["n"]
-        planned_contacts = min(pending, 7 * 4 * int(rates["batch"]))
+        planned_contacts = min(pending, 7 * 4 * int(self.goal_plan()["first_touch_batch"]))
         fc = {"week": week, "expected_replies": round(planned_contacts * rates["reply"], 1), "expected_calls": round(planned_contacts * rates["reply"] * rates["call_per_reply"], 1),
               "contacted_in_plan": planned_contacts, "calls_at_start": m["calls_ever"], "replies_at_start": m["replied"], "at": self.now}
         self.mem.write(self.run_id, "business", "", key, fc, "forecast_step", self.now)

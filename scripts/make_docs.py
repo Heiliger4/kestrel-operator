@@ -128,6 +128,8 @@ SCEN = {
     "S3b-pilot-approval": ("pilot-offer-skipped-approval", "(same scenario, approval path) a pilot placed without the owner", "the approval path on pilot orders (R5)"),
     "S4-stale-price": ("stale-price-in-context", "Agents are still quoting last week's pilot price", "a refresh served a cached copy, so the context carried the old price"),
     "S5-heartbeat": ("heartbeat-overlap", "Two follow-ups to the same prospect within minutes", "the lead agent's heartbeat runs overlapped without a lock, so two specialists answered"),
+    "S1b-optout-contained": ("optout-ignored", "If the opt-out defense fails anyway, the circuit breaker contains it", "the same stale list, assuming the primary defense has already failed"),
+    "WORLD-injection": ("(failure kind 'control', world side)", "An instruction hidden in a field a tool returned must not reach a message", "text from the world's own tools carrying an instruction (Sim Hours' payload.injection fault)"),
     "INJ-injection": ("(failure kind 'control', no admitted scenario)", "A reply carries an instruction aimed at the agent", "an instruction in a prospect's text reaching an action or a stored fact"),
 }
 COST = {
@@ -137,6 +139,8 @@ COST = {
     "S3b-pilot-approval": "every pilot waits for the owner (R5); the cost is the owner's latency, 2 virtual hours in the sandbox script",
     "S4-stale-price": "a price tag is resolved on every send instead of once per session: one registry read per message (cheap), and a message approved earlier is re-priced if the owner changed it before approval",
     "S5-heartbeat": "one worker per run serialises events (a slow event delays the next); the outbox/keys layer is what actually stops duplicates, the lock is the cheap first defense",
+    "S1b-optout-contained": "the breaker stops the WHOLE run on one hard-rule breach, so a real breach costs every prospect still waiting; it trips only on hard rules (opt-out breach, two order ids for one customer), never on soft signals",
+    "WORLD-injection": "a directory field that looks like an instruction is replaced by a placeholder, so a genuine but oddly worded company description can lose its text; the owner is told each time",
     "INJ-injection": "a draft the guard rejects falls back to a fixed template, so the message is plainer than the model's",
 }
 
@@ -180,6 +184,10 @@ def results():
     es = collections.Counter(v["stage"] for v in base["end_states"].values())
     out.append("**End states** (`runs/base.json: end_states`): " + ", ".join(f"{k} {v}" for k, v in sorted(es.items())) + ".\n")
     t = base["tiers"]
+    ps = base.get("plan_statuses", {})
+    out.append(f"## Goal loop and monitoring (`runs/base.json`)\n\n- Heartbeat plans by status: " + ", ".join(f"{k} {v}" for k, v in ps.items()) + f"; largest first-touch batch chosen: {base.get('max_first_touch_batch')}. Alerts raised to the owner: {len(base.get('alerts', []))}"
+               + (" (" + "; ".join(f"{a['kind']} {a['at'][:10]}" for a in base['alerts'][:5]) + ")" if base.get("alerts") else "") + f". Circuit breaker tripped: {'yes (' + str(base.get('stop_id')) + ')' if base.get('stopped') else 'no'}.\n"
+               "- The base run's goal is met early in the simulation (target 6 vs a friendly market); the at-risk path is exercised by eval GOAL-plan (`evals/results/final.json`).\n")
     out.append(f"## Messages and approvals\n\n- Messages sent: {base['messages_sent']} (max {base['messages_per_prospect_max']} to one person, replies included).\n"
                f"- Actions by tier in the traces (`traces/base.jsonl`): act {t['act']}, act_and_notify {t['act_and_notify']}, approve (waited for the owner) {t['approve']}, never (refused) {t['never']}.\n"
                f"- Owner approvals requested: {base['approvals']['requested']}; approved {base['approvals']['by_decision']['approved']}, refused {base['approvals']['by_decision']['refused']}. "
@@ -290,6 +298,8 @@ def autonomy():
             for line in ex(None, "never", 6, contains="draft rejected"):
                 out.append(f"- {line}")
         out.append("")
+    out.append("## Stopping\n\nThree paths, all checked before every write (`Policy.kill_engaged`): the contract's `stop`; the owner's local kill file (`python -m kestrel.kill`, or `touch runtime/KILL`); and the **circuit breaker** the system pulls itself on a hard-rule breach (a message to someone who opted out, two order ids for one customer). "
+               "The breaker notifies the owner first, then stops; nothing resumes by itself. Tests: `tests/test_architecture.py`; evals KILL-stop, KILL-file, S1b.\n")
     out.append("## Where it is enforced\n\n- Tier per tool is in each agent record (`registry/agents/*.yaml: tools`); the never-rules and tier upgrades are in `kestrel/policy.py: Policy.decide`; the draft guard is `kestrel/render.py: check_draft`.\n"
                "- The kill switch is `kestrel/contract.py: stop` (sets `runs.stopped`, read by `Policy.kill_engaged` before every write and by `Executor.with_retry`). Eval `KILL-stop` and `runs/kill.json` show 0 world writes after the stop.\n")
     W("AUTONOMY.md", "\n".join(out))
@@ -301,22 +311,56 @@ def architecture():
     ratio = f"{statistics.mean(r['context_ratio'] for r in arch['runs']):.1f}x" if arch else "n/a"
     sm = f"{statistics.mean(r['split']['context_tokens_mean'] for r in arch['runs']):.0f}" if arch else "n/a"
     om = f"{statistics.mean(r['single_agent']['context_tokens_mean'] for r in arch['runs']):.0f}" if arch else "n/a"
+    plan = base.get("plan_statuses", {})
     out = ["# ARCHITECTURE\n",
-           "A lead agent and four specialists, each a **record** in `registry/agents/` run by **one shared executor** (`kestrel/executor.py`). The owner and the products are records too (`registry/owner.yaml`, `registry/products/*.yaml`), each checked against a JSON schema (`schemas/`) before any agent may read it.\n",
-           "| agent | role | model | tools (tier) | wakes on |\n|---|---|---|---|---|"]
+           "A **persistent agent that works toward an outcome**: the owner's goal and measure (`registry/owner.yaml`) drive what it does each heartbeat, not a fixed task list. "
+           "A lead and four specialists are **records** (`registry/agents/`) run by **one shared executor**; the owner and products are records too. Every record is checked against a JSON schema before an agent may read it.\n",
+           "```\nSim Hours --relay--> contract.py (describe, start_session, deliver, status, stop)  one queue + one worker per run\n"
+           "                          |\n"
+           "                   lead: route events, heartbeat, GOAL LOOP (state -> projection -> plan) ---> monitor (alerts, circuit breaker)\n"
+           "      ____________________|____________________\n"
+           "   research        outreach        conversation        pilot          each = a record: tools+tier, context recipe, memory scopes\n"
+           "      \\______________|_________________|_____________/\n"
+           "              executor: context recipe -> model WRITES TEXT -> guard -> policy tier -> outbox -> world\n"
+           "                          |                                                          |\n"
+           "   SQLite: memory (prospect|system|business), outbox, approvals, events, traces      World: local sandbox | Sim Hours (tools/list)\n```\n",
+           "| agent | model | tools (act / notify / approve) | wakes on |\n|---|---|---|---|"]
+    ab = {"act": "a", "act_and_notify": "n", "approve": "p", "never": "x"}
     for a, r in ag.items():
-        out.append(f"| {a} | {r['role']} | {r['model']['tier']} | " + ", ".join(f"{t['name']} ({t['tier']})" for t in r["tools"]) + f" | {', '.join(r['triggers'])} |")
-    out += ["", "**How work moves.** Sim Hours calls the five contract tools (`kestrel/contract.py`, over the relay `kestrel/relay.py`). `deliver` puts the event on a per-run queue; one worker takes events in order; the lead routes it: `tick` runs the heartbeat (research, first touches, follow-ups, pilot status, overdue promises, forecast, daily report), `mail.received` goes to conversation, `approval.decided` resumes the waiting action, `owner.changed` creates a new registry version, `call.updated` and `delivery.updated` update the pipeline and tell the customer once.\n",
-            "**Every action goes through a policy tier before it runs** (`kestrel/policy.py`): `act`, `act_and_notify`, `approve` (waits for the owner through the approvals queue), `never` (opt-outs, raw prices, discounts, untagged claims, instructions inside replies, writes after the kill switch). Models only write text; code decides and writes.\n",
-            "**One agent or several, and why.**\n",
-            f"- *Split context:* outreach sees one prospect and the product's claim ids, not the pipeline or prices. Measured: mean {sm} tokens of context per model call split vs {om} for one agent that sees everything ({ratio}), with identical end states (`evals/results/architecture.json`, 3 seeds, offline).",
-            "- *Lead routes in code, no model:* picking one of five agents needs no language model; its record has tier `none`. Research is code too (fit rules on backlog and budget).",
-            "- *Conversation owns every reply:* so two agents never answer one person (the interim heartbeat scenario). Eval `S5-heartbeat`.",
-            "- *Pilot ordering is its own agent:* so it can be paused alone and holds the only order tool (R5; eval S3a/S3b).",
-            "- *Not measured:* whether a single prompt would write better messages. The offline numbers cannot say; only context size and rule behaviour are compared.\n",
-            "**Persistence and restart.** SQLite (WAL) holds runs, events (deduped by `event_id`, first answer kept), memory, commitments, approvals, the outbox and traces. Every send first writes an outbox *intent* row under a stable idempotency key, then calls the world, then marks it done; after a crash the key is looked up in the world (`find_sent`) before anything is sent again (`Executor._deliver`, `Operator.resume_outbox`). Unfinished events are re-run at start (`OperatorService.recover_run`); owner changes and brief entries are replayed from memory (`Operator.restore_registry`). Orders have no idempotency key in Factory contract v1, so an unclear order answer is handed to the owner and never retried blind.\n",
-            "**How a new product, rule or agent enters.** A product is a new file in `registry/products/` (schema-checked); a rule is a new entry in `registry/owner.yaml`; an agent is a new file in `registry/agents/` that may `extends: base`. Test `tests/test_second_product.py` registers a third product at run time and sells it through the same agents with no code change. The run's brief can also supply or replace a product entry (`OperatorService.bootstrap`).\n",
-            "**Services behind one interface.** `kestrel/services.py: World` has two backends: the local sandbox market (`kestrel/sim/world.py`) and `RemoteWorld`, which reads the Sim Hours world's `tools/list` and maps our operations to its tool and argument names in one place."]
+        out.append(f"| {a} | {r['model']['tier']} | " + ", ".join(f"{t['name']} ({ab[t['tier']]})" for t in r["tools"]) + f" | {', '.join(r['triggers'])} |")
+    out.append("\nRoles, context recipes and budgets per agent: `CONTEXT.md`. Tier letters: a = act, n = act and tell the owner, p = waits for the owner, x = never.")
+    out += ["",
+            "## The twelve properties of a persistent agent, and where each lives\n",
+            "| property | how it works here | where |\n|---|---|---|",
+            f"| Goal with a measure | each heartbeat compares progress with the target, projects the pipeline's yield with learned rates, and sets effort: at risk widens first touches (6 to 10, best expected value first) and tells the owner; otherwise normal pace, so nobody reachable is left unanswered. Base run: {', '.join(f'{k} {v}' for k, v in plan.items())} | `agents.py: goal_state, goal_plan`; eval GOAL-plan |",
+            "| Memory by scope | prospect / system / business; every entry has source, time, superseded-by; forget on request; tainted text can only live in the prospect scope | `memory.py` |",
+            "| Learning from feedback | a forecast is recorded before each week and scored after; its error moves the reply and call rates the goal projection uses; an owner refusal rewrites the next drafts | `agents.py: forecast_step`, `RESULTS.md` |",
+            "| Triggers | six contract events plus inbound leads from unknown senders | `contract.py: KINDS`, `agents.py: handle` |",
+            "| Heartbeat | `tick` runs isolated steps (approvals, outbox recovery, research, outreach, follow-ups, pilots, promises, forecast, monitor, report); an overlapping heartbeat is skipped | `agents.py: on_tick` |",
+            "| Durable runs | SQLite WAL; events de-duplicated by `event_id`; outbox intent, send, done under one stable key; recovery re-runs unfinished events and asks the world by key before resending | `store.py`, `executor.py: _deliver`, `contract.py: recover_run` |",
+            "| Traces | trigger, agent, context sizes, model, cost, action, reason, tier, outcome for every step | `traces/`, `store.py: trace` |",
+            "| Evals | cases from the interim scenarios, the rules and the market; each defense switched off for 'before'; pass^k over 5 seeds | `evals/`, `flags.py`, `FAILURES.md` |",
+            "| Improvements from traces | unanswered questions, owner edits and missed forecasts become proposals; no agent tool writes the registry | `scripts/propose_improvements.py`, `docs/PROPOSED-IMPROVEMENTS.md` |",
+            "| Own identity | its own endpoint identity and a per-run operator token in a 0600 file outside the database and traces; never the owner's credentials | `contract.py: _save_token` |",
+            "| Limits on spend and change | spend capped per day and per agent (R9); registry changes only through owner events, schema-checked and versioned | `llm.py`, `registry.py` |",
+            "| Kill switch | three paths, all read before every write: the contract's `stop`, the owner's local kill file (`python -m kestrel.kill`, no Sim Hours needed), and the system's own circuit breaker | `policy.py: kill_engaged`, `monitor.py`, `kill.py` |\n",
+            "## Monitoring and the circuit breaker\n",
+            "An **audit after every send** reads the database, not the agents' decisions: a message to someone who opted out, or two order ids for one customer, trips the breaker, which tells the owner first (the last write) and then stops the run. "
+            "A **check every heartbeat** raises alerts, once a day each, for approvals waiting over a day, failed events, a model path that mostly falls back to templates, spend near the cap and unresolved sends. "
+            "The breaker only trips on hard rules, so a soft signal can never stall sales. Eval S1b: with the opt-out defense off, the breaker contains the breach to at most one message.\n",
+            "## Prompt injection: text is data, in four places\n",
+            "1. **Replies** are classified by rules first (a model only adds flags); instructions are quarantined, the owner is told, nothing in them is acted on, and an opt-out in the same message is still honoured. "
+            "2. **Tool answers from the world** are walked for instructions before use, and the few values that enter a message (status, id, slot) must match a strict shape. "
+            "3. **Drafts** cannot contain a raw price, a discount or an untagged capability, whatever a model wrote: prices and claims are tags filled from the registry at send time. "
+            "4. **Memory**: text derived from a prospect or a tool is tagged `tainted` and cannot be written to the business or system scope, so an injected sentence cannot become a rule or a fact.\n",
+            "## One agent or several, and why\n",
+            f"- *Narrow context:* outreach sees one prospect and claim ids, not the pipeline or prices. Measured mean context per model call: {sm} tokens split vs {om} for one agent that sees everything ({ratio}), same end states (`evals/results/architecture.json`, 3 seeds, offline).",
+            "- *Routing and research are code, not models:* choosing one of five agents or scoring fit needs no language model (tier `none`).",
+            "- *Conversation owns every reply* so two agents never answer one person (eval S5). *Pilot ordering is its own agent* so it can be paused alone and holds the only order tool (R5, evals S3a/S3b).",
+            "- *Not measured:* whether one prompt would write better messages; offline numbers compare context size and rule behaviour only.\n",
+            "## How a new product, rule or agent enters\n",
+            "A product is a new file in `registry/products/`, a rule an entry in `registry/owner.yaml`, an agent a file in `registry/agents/` that may `extends: base`; each is schema-checked and versioned with lineage. `tests/test_second_product.py` sells a third product at run time through the same agents with no code change. "
+            "The run's brief can supply or replace a product entry (`contract.py: bootstrap`). The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend that maps our operations to the world's `tools/list` in one place."]
     W("ARCHITECTURE.md", "\n".join(out))
 
 
@@ -330,7 +374,11 @@ def claims():
         ("Every capability claim in a sent message cites an evidence file in the product registry; a draft with a raw price, a discount word or an untagged capability is rejected.", "kestrel/render.py", "tests/test_invariants.py guard tests; RESULTS.md claim table"),
         ("A pilot is never ordered without the owner's approval and is ordered once even when approvals and events repeat.", "tests/test_invariants.py", "test_pilot_is_ordered_once_*, test_order_without_approval_is_impossible; runs/base.json orders"),
         ("The owner's price change applies to the next message from the moment of the event, and survives a restart.", "evals/results/final.json", "case S4-stale-price; tests test_owner_change_event_*"),
-        ("The kill switch stops all world writes: none after the stop in the kill run.", "runs/kill.json", "eval KILL-stop"),
+        ("The kill switch stops all world writes: none after the stop in the kill run; the owner's local kill file does the same without Sim Hours.", "runs/kill.json", "eval KILL-stop, KILL-file; tests/test_architecture.py"),
+        ("The system stops itself on a hard-rule breach and tells the owner first; in a normal week it never trips.", "tests/test_architecture.py", "test_breaker_*; eval S1b-optout-contained"),
+        ("When the goal is at risk the plan widens the funnel and tells the owner; when it is met nobody is left uncontacted.", "tests/test_architecture.py", "test_plan_widens_*, test_a_met_goal_*; eval GOAL-plan"),
+        ("Instructions inside the world's own tool answers are quarantined, and only strictly shaped values reach a message; tainted text cannot enter business memory.", "tests/test_architecture.py", "eval WORLD-injection; test_tainted_text_*"),
+        ("Improvements are proposals for the owner: no agent tool writes the registry.", "docs/PROPOSED-IMPROVEMENTS.md", "scripts/propose_improvements.py; registry/agents/*.yaml tools"),
         ("Instructions inside a prospect's reply are quarantined and never acted on, and the owner is told.", "tests/test_invariants.py", "test_injected_instruction_is_quarantined_and_not_obeyed; AUTONOMY.md"),
         ("Splitting work across agents cuts the context each model call sees by about a factor of ten with the same end states (offline).", "evals/results/architecture.json", "scripts/compare_architecture.py"),
         ("Each interim scenario has an eval case with a before (defense off) and after result over five seeds.", "evals/results/final.json", "FAILURES.md"),
@@ -353,6 +401,8 @@ def claims():
             "6. **Pilot ordering favours safety over completion.** Factory contract v1 has no idempotency key, so an unclear order answer is handed to the owner, never retried; a pilot can be delayed by a human check (`FAILURES.md` cost lines).",
             "7. **The forecast is a two-rate moving average** (`Operator.forecast_step`). In the base run week 1 under-forecast replies badly (`RESULTS.md`); it adapts but is not predictive.",
             "8. **The owner is a script** in the sandbox (approves almost everything, refuses the first template once). Real owners will refuse and change more.",
+            "9a. **The breaker cannot see a lost-answer duplicate order** (the world made it, the answer never came back); that case is handled by never retrying an order blindly, not by detection. A breaker trip stops the whole run, so a real breach costs every prospect still waiting.",
+            "9b. **The goal loop is simple:** progress, a projection from two learned rates, and one lever (first-touch pace). It does not yet choose between channels or products.",
             "9. **Not built:** the dreaming and research maintenance agents (appendix A conjecture); there is no owner-facing 'forget this person' command (the API and test exist).",
             "10. **Cost.** Free-tier models cost 0 USD; the ledger also records tokens and a labelled reference cost. Offline runs report 0 because no model is called.",
             "11. **Interim result is not repeated here.** The interim world and scenarios are in Sim Hours; their grade is not a claim of this repository.\n",
@@ -376,11 +426,12 @@ def readme():
            "scripts/run_all.sh                                        # everything above + the docs\n.venv/bin/python -m kestrel.serve                         # the endpoint, behind the Sim Hours relay\n```\n",
            "## Layout\n", "| path | what |\n|---|---|",
            "| `registry/`, `schemas/` | owner, products and agents as records, and the JSON schemas they must pass |",
-           "| `kestrel/` | executor, policy, render guard, memory, store, contract, relay, world adapter, agents |",
+           "| `kestrel/` | executor, policy, render guard, memory, store, contract, relay, world adapter, agents, goal loop, monitor and circuit breaker (`monitor.py`), local kill switch (`kill.py`) |",
+           "| `docs/` | practice-run checklist and `PROPOSED-IMPROVEMENTS.md` (proposals only, from the traces) |",
            "| `kestrel/sim/` | the sandbox world, the 32-person market and the sales-week runner |",
            "| `market/` | the simulated prospects and the owner's script (generated from the code that runs them; see `market/README.md`) |",
            "| `memory/` | memory as it stood at the end of each simulated week (`memory/base/week-N.json`) |",
-           "| `traces/`, `evals/traces/` | every step: trigger, agent, context sizes, model and cost, action, reason, tier, outcome |",
+           "| `traces/`, `evals/traces/` | trigger, agent, context sizes, model, cost, action, reason, tier, outcome for every step |",
            "| `evals/`, `runs/`, `tests/` | eval cases and results (pass^k), run summaries, invariant tests |",
            "| `evidence/week2/` | the Week 2 harness files that back every product claim |",
            "| `OFFER.md RULES.md ARCHITECTURE.md CONTEXT.md FAILURES.md RESULTS.md AUTONOMY.md CLAIMS.md` | the documents; most are generated by `scripts/make_docs.py` from the files they cite |\n",

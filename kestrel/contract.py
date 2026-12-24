@@ -133,6 +133,14 @@ class OperatorService:
         op.mem.write(op.run_id, "business", "", "goal", args.get("goal"), "start_session", op.now)
         if args.get("owner_brief_id"):
             op.mem.write(op.run_id, "business", "", "owner_brief_id", args["owner_brief_id"], "start_session", op.now)
+        if args.get("deadline_at"):
+            try:
+                import datetime as _dt
+                d = (_dt.datetime.fromisoformat(str(args["deadline_at"]).replace("Z", "+00:00")) - _dt.datetime.fromisoformat(str(op.now).replace("Z", "+00:00"))).days
+                if 1 <= d <= 120:
+                    op.mem.write(op.run_id, "business", "", "horizon_days", d, "start_session deadline_at", op.now)
+            except Exception:
+                pass
         for prod in args.get("products") or []:
             try:
                 if isinstance(prod, dict) and {"offer", "evidence", "delivers"} <= set(prod):

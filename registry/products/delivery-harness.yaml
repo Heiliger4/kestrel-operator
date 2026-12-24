@@ -38,9 +38,9 @@ capacity:
 objections:
   - match: ["who reviews", "review the code", "who checks"]
     answer: "A named person on your team reviews and accepts every change, and you pay only for changes that pass that review. {claim:holdout-checks}"
-  - match: ["double", "twice", "duplicate", "idempot", "reliable"]
+  - match: ["send things twice", "ordered twice", "twice", "duplicate", "idempot", "reliable"]
     answer: "{claim:exactly-once}"
-  - match: ["safe", "risk", "break production", "outage"]
+  - match: ["is it safe", "how safe", "break production", "break prod", "production risk", "outage", "go down"]
     answer: "{claim:safety-record} {claim:blue-green}"
   - match: ["can't it do", "cannot do", "not do", "which stacks", "tested", "limits", "what doesn't"]
     answer: "{limits:delivery-harness} {note:call-offer}"

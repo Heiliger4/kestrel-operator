@@ -21,8 +21,12 @@ class Memory:
     def __init__(self, store: Store):
         self.s = store
 
-    def write(self, run_id, scope, subject, key, value, source, at) -> int:
-        """Write an entry; an older live entry with the same (scope, subject, key) is superseded by this one."""
+    def write(self, run_id, scope, subject, key, value, source, at, tainted: bool = False) -> int:
+        """Write an entry; an older live entry with the same (scope, subject, key) is superseded by this one.
+        `tainted=True` marks a value derived from a prospect's text or a tool answer: it may only live in the prospect scope, never in `business`
+        or `system` (an injected sentence cannot become a business fact: the interim scenario where a hidden discount was stored as a rule)."""
+        if tainted and scope != "prospect":
+            raise ValueError(f"tainted text may not be written to the {scope} scope")
         text = json.dumps(value, default=str)
         if pii_check(text):
             value = "[removed: looks like personal data (R10)]"

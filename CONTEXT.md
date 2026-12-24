@@ -16,7 +16,7 @@ Answers a prospect's reply truthfully, handles objections and opt-outs, proposes
 
 **Kept out:** approvals_queue, other_prospects, pipeline, raw_traces, secrets. **Reads memory:** prospect, system, business. **May write:** prospect, system.
 
-**Measured** (`traces/base.jsonl`, 52 model-call contexts): mean 523, max 797 tokens, against a total budget of 2700.
+**Measured** (`traces/base.jsonl`, 50 model-call contexts): mean 508, max 797 tokens, against a total budget of 2700.
 
 ## lead
 

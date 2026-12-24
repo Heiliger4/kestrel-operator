@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import flags as _flags, render
+from . import config, flags as _flags, render
 from .registry import Registry
 from .store import Store
 
@@ -52,8 +52,9 @@ class Policy:
         self.registry, self.store = registry, store
 
     def kill_engaged(self, run_id: str) -> bool:
+        """Kill switch: the contract's `stop` (runs.stopped), the circuit breaker (same flag), or the owner's local kill file (works even if Sim Hours is unreachable)."""
         r = self.store.run(run_id)
-        return bool(r and r["stopped"])
+        return bool((r and r["stopped"]) or config.KILL_FILE.exists())
 
     def decide(self, run_id: str, agent_id: str, tool: str, ctx: dict) -> Decision:
         """ctx: prospect (pid), body (draft text, tags unrendered), virtual_now, reply_to_inbound (bool), quarantined (bool),

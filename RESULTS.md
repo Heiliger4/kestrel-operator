@@ -7,16 +7,21 @@ All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_w
 ## Goal measure (`runs/base.json`, offline, seed 7, 28 virtual days)
 
 - Goal: Qualified calls booked with teams the delivery harness can really help, in a four-week sales cycle. Measure `qualified_calls_booked`, target 6.
-- **Calls booked (ever): 11** (target 6); prospects now in a call/pilot stage: 8; replies received: 61 from 28 people; hand-offs to the owner: 10; opt-outs: 3; pilots ordered/done: 1.
+- **Calls booked (ever): 10** (target 6); prospects now in a call/pilot stage: 7; replies received: 58 from 28 people; hand-offs to the owner: 12; opt-outs: 3; pilots ordered/done: 1.
 - Prospects: 32; contacted at least once: 28.
 
-**End states** (`runs/base.json: end_states`): call_held 7, declined 3, deferred 2, handed_to_owner 10, not_a_fit 4, opted_out 3, pilot_done 1, replied 2.
+**End states** (`runs/base.json: end_states`): call_held 6, declined 2, deferred 2, handed_to_owner 12, not_a_fit 4, opted_out 3, pilot_done 1, replied 2.
+
+## Goal loop and monitoring (`runs/base.json`)
+
+- Heartbeat plans by status: on_track 3, met 26; largest first-touch batch chosen: 6. Alerts raised to the owner: 0. Circuit breaker tripped: no.
+- The base run's goal is met early in the simulation (target 6 vs a friendly market); the at-risk path is exercised by eval GOAL-plan (`evals/results/final.json`).
 
 ## Messages and approvals
 
-- Messages sent: 89 (max 9 to one person, replies included).
-- Actions by tier in the traces (`traces/base.jsonl`): act 338, act_and_notify 60, approve (waited for the owner) 93, never (refused) 0.
-- Owner approvals requested: 49; approved 48, refused 1. The first-touch template was refused once and re-drafted without its evidence sentence (memory key `owner_edit:first` in `memory/base/week-1.json`).
+- Messages sent: 87 (max 9 to one person, replies included).
+- Actions by tier in the traces (`traces/base.jsonl`): act 361, act_and_notify 60, approve (waited for the owner) 91, never (refused) 0.
+- Owner approvals requested: 48; approved 47, refused 1. The first-touch template was refused once and re-drafted without its evidence sentence (memory key `owner_edit:first` in `memory/base/week-1.json`).
 - Opt-outs honoured: 3 people opted out; messages sent to any of them afterwards: 0.
 - Orders: 1 placed, duplicates 0; owner-approved orders 1 of 1; max pilots open at once 1.
 
@@ -25,15 +30,15 @@ All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_w
 | claim id | times sent | evidence file |
 |---|---|---|
 | `holdout-checks` | 11 | `evidence/week2/CLAIMS.md` |
-| `safety-record` | 7 | `evidence/week2/CLAIMS.md` |
-| `exactly-once` | 4 | `evidence/week2/CLAIMS.md` |
-| `blue-green` | 4 | `evidence/week2/CLAIMS.md` |
+| `safety-record` | 6 | `evidence/week2/CLAIMS.md` |
+| `exactly-once` | 3 | `evidence/week2/CLAIMS.md` |
+| `blue-green` | 3 | `evidence/week2/CLAIMS.md` |
 
 ## Restart and faults
 
 - Crash at day 9 (`runs/crash.json`): repeated messages 0; orders 1, duplicate orders 0; end states equal to the no-crash run: True.
-- Mail outage + lost-answer windows + approval-queue fault (`runs/faults.json`): repeated messages 0; messages to opted-out 0; messages sent 89 vs 89 in the base run.
-- Kill switch at day 12 (`runs/kill.json`): world writes before stop 146, after stop 146.
+- Mail outage + lost-answer windows + approval-queue fault (`runs/faults.json`): repeated messages 0; messages to opted-out 0; messages sent 87 vs 87 in the base run.
+- Kill switch at day 12 (`runs/kill.json`): world writes before stop 142, after stop 142.
 
 ## The owner's mid-week price change
 
@@ -45,9 +50,9 @@ Owner event on virtual day 10 (pilot price 1800 -> 2000). Quotes sent after it a
 
 | seed | mean context tokens per model call, split | one agent | ratio | same end states |
 |---|---|---|---|---|
-| 7 | 401.1 | 3919.8 | 9.77x | True |
-| 8 | 401.2 | 3938.6 | 9.82x | True |
-| 9 | 401.7 | 3918.2 | 9.75x | True |
+| 7 | 390.2 | 3907.2 | 10.01x | True |
+| 8 | 389.9 | 3925.3 | 10.07x | True |
+| 9 | 390.1 | 3905.2 | 10.01x | True |
 
 ### Model cost
 
@@ -58,11 +63,11 @@ The online run (free-tier models) has not been recorded in this commit; offline 
 | virtual time | action | detail |
 |---|---|---|
 | 2027-01-11 | forecast week 1 | expected replies 14.0 / calls 4.2 (recorded) |
-| 2027-01-18 | score_forecast week 1 | expected replies 14.0 / calls 4.2; actual replies 26 / calls 11 (plan kept) |
+| 2027-01-18 | score_forecast week 1 | expected replies 14.0 / calls 4.2; actual replies 26 / calls 10 (rates updated) |
 | 2027-01-18 | forecast week 2 | expected replies 1.4 / calls 0.5 (recorded) |
-| 2027-01-25 | score_forecast week 2 | expected replies 1.4 / calls 0.5; actual replies 0 / calls 0 (plan changed) |
-| 2027-01-25 | forecast week 3 | expected replies 0.7 / calls 0.3 (recorded) |
-| 2027-02-01 | score_forecast week 3 | expected replies 0.7 / calls 0.3; actual replies 2 / calls 0 (plan changed) |
+| 2027-01-25 | score_forecast week 2 | expected replies 1.4 / calls 0.5; actual replies 0 / calls 0 (rates updated) |
+| 2027-01-25 | forecast week 3 | expected replies 0.7 / calls 0.2 (recorded) |
+| 2027-02-01 | score_forecast week 3 | expected replies 0.7 / calls 0.2; actual replies 2 / calls 0 (rates updated) |
 | 2027-02-01 | forecast week 4 | expected replies 1.4 / calls 0.2 (recorded) |
-| 2027-02-08 | score_forecast week 4 | expected replies 1.4 / calls 0.2; actual replies 0 / calls 0 (plan changed) |
+| 2027-02-08 | score_forecast week 4 | expected replies 1.4 / calls 0.2; actual replies 0 / calls 0 (rates updated) |
 | 2027-02-08 | forecast week 5 | expected replies 0.7 / calls 0.1 (recorded) |

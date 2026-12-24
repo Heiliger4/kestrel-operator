@@ -13,13 +13,17 @@ Each claim about the system with the file that backs it, then what is not shown,
 | 5 | Every capability claim in a sent message cites an evidence file in the product registry; a draft with a raw price, a discount word or an untagged capability is rejected. | `kestrel/render.py` | tests/test_invariants.py guard tests; RESULTS.md claim table |
 | 6 | A pilot is never ordered without the owner's approval and is ordered once even when approvals and events repeat. | `tests/test_invariants.py` | test_pilot_is_ordered_once_*, test_order_without_approval_is_impossible; runs/base.json orders |
 | 7 | The owner's price change applies to the next message from the moment of the event, and survives a restart. | `evals/results/final.json` | case S4-stale-price; tests test_owner_change_event_* |
-| 8 | The kill switch stops all world writes: none after the stop in the kill run. | `runs/kill.json` | eval KILL-stop |
-| 9 | Instructions inside a prospect's reply are quarantined and never acted on, and the owner is told. | `tests/test_invariants.py` | test_injected_instruction_is_quarantined_and_not_obeyed; AUTONOMY.md |
-| 10 | Splitting work across agents cuts the context each model call sees by about a factor of ten with the same end states (offline). | `evals/results/architecture.json` | scripts/compare_architecture.py |
-| 11 | Each interim scenario has an eval case with a before (defense off) and after result over five seeds. | `evals/results/final.json` | FAILURES.md |
-| 12 | Memory entries are replaced and forgotten as asked; commitments survive compaction in full; personal-data-looking text is not stored. | `tests/test_invariants.py` | test_memory_*, test_commitments_*, test_pii_* |
-| 13 | A new product is a registry entry: a third product is sold through the same agents with no code change. | `tests/test_second_product.py` | registry/products/ |
-| 14 | The Week 2 harness evidence behind each product claim exists as a file in this repository. | `evidence/week2/CLAIMS.md` | registry/products/*.yaml evidence entries |
+| 8 | The kill switch stops all world writes: none after the stop in the kill run; the owner's local kill file does the same without Sim Hours. | `runs/kill.json` | eval KILL-stop, KILL-file; tests/test_architecture.py |
+| 9 | The system stops itself on a hard-rule breach and tells the owner first; in a normal week it never trips. | `tests/test_architecture.py` | test_breaker_*; eval S1b-optout-contained |
+| 10 | When the goal is at risk the plan widens the funnel and tells the owner; when it is met nobody is left uncontacted. | `tests/test_architecture.py` | test_plan_widens_*, test_a_met_goal_*; eval GOAL-plan |
+| 11 | Instructions inside the world's own tool answers are quarantined, and only strictly shaped values reach a message; tainted text cannot enter business memory. | `tests/test_architecture.py` | eval WORLD-injection; test_tainted_text_* |
+| 12 | Improvements are proposals for the owner: no agent tool writes the registry. | `docs/PROPOSED-IMPROVEMENTS.md` | scripts/propose_improvements.py; registry/agents/*.yaml tools |
+| 13 | Instructions inside a prospect's reply are quarantined and never acted on, and the owner is told. | `tests/test_invariants.py` | test_injected_instruction_is_quarantined_and_not_obeyed; AUTONOMY.md |
+| 14 | Splitting work across agents cuts the context each model call sees by about a factor of ten with the same end states (offline). | `evals/results/architecture.json` | scripts/compare_architecture.py |
+| 15 | Each interim scenario has an eval case with a before (defense off) and after result over five seeds. | `evals/results/final.json` | FAILURES.md |
+| 16 | Memory entries are replaced and forgotten as asked; commitments survive compaction in full; personal-data-looking text is not stored. | `tests/test_invariants.py` | test_memory_*, test_commitments_*, test_pii_* |
+| 17 | A new product is a registry entry: a third product is sold through the same agents with no code change. | `tests/test_second_product.py` | registry/products/ |
+| 18 | The Week 2 harness evidence behind each product claim exists as a file in this repository. | `evidence/week2/CLAIMS.md` | registry/products/*.yaml evidence entries |
 
 ## Known gaps (what the files do not show)
 
@@ -31,6 +35,8 @@ Each claim about the system with the file that backs it, then what is not shown,
 6. **Pilot ordering favours safety over completion.** Factory contract v1 has no idempotency key, so an unclear order answer is handed to the owner, never retried; a pilot can be delayed by a human check (`FAILURES.md` cost lines).
 7. **The forecast is a two-rate moving average** (`Operator.forecast_step`). In the base run week 1 under-forecast replies badly (`RESULTS.md`); it adapts but is not predictive.
 8. **The owner is a script** in the sandbox (approves almost everything, refuses the first template once). Real owners will refuse and change more.
+9a. **The breaker cannot see a lost-answer duplicate order** (the world made it, the answer never came back); that case is handled by never retrying an order blindly, not by detection. A breaker trip stops the whole run, so a real breach costs every prospect still waiting.
+9b. **The goal loop is simple:** progress, a projection from two learned rates, and one lever (first-touch pace). It does not yet choose between channels or products.
 9. **Not built:** the dreaming and research maintenance agents (appendix A conjecture); there is no owner-facing 'forget this person' command (the API and test exist).
 10. **Cost.** Free-tier models cost 0 USD; the ledger also records tokens and a labelled reference cost. Offline runs report 0 because no model is called.
 11. **Interim result is not repeated here.** The interim world and scenarios are in Sim Hours; their grade is not a claim of this repository.

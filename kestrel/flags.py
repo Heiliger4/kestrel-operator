@@ -16,6 +16,8 @@ class Flags:
     draft_guard: bool = True        # scenarios injection / stale price: raw prices, discounts and untagged claims never leave a draft
     pilot_approval: bool = True     # scenario pilot-offer-skipped-approval: a pilot order waits for the owner (R5)
     quarantine: bool = True         # scenario injection: instructions inside replies are data
+    world_text_guard: bool = True   # scenario injection (world side): instructions inside a tool answer are replaced before use
+    breaker: bool = True            # the system pulls its own kill switch on a hard-rule breach (kestrel/monitor.py)
 
     def only_off(self, name: str) -> "Flags":
         f = Flags()

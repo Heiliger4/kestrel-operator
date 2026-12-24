@@ -13,6 +13,7 @@ if (ROOT / ".env").exists():
 
 RUNTIME = pathlib.Path(os.environ.get("OPERATOR_RUNTIME") or ROOT / "runtime")
 RUNTIME.mkdir(parents=True, exist_ok=True)
+KILL_FILE = pathlib.Path(os.environ.get("OPERATOR_KILL_FILE") or RUNTIME / "KILL")  # `touch` it (or python -m kestrel.kill): every write stops, with or without Sim Hours
 DB_PATH = pathlib.Path(os.environ.get("OPERATOR_DB") or RUNTIME / "operator.db")
 TRACE_DIR = pathlib.Path(os.environ.get("OPERATOR_TRACES") or ROOT / "traces")
 TRACE_DIR.mkdir(parents=True, exist_ok=True)

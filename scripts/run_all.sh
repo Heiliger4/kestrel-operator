@@ -10,4 +10,5 @@ $PY -m kestrel.sim.run_week --name faults --offline --faults
 $PY -m kestrel.sim.run_week --name kill --offline --stop-day 12
 $PY evals/run_evals.py --k 5 --label final
 $PY scripts/compare_architecture.py
+$PY scripts/propose_improvements.py base
 $PY scripts/make_docs.py
