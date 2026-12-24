@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Product record",
+  "type": "object",
+  "required": ["id", "version", "status", "owner", "delivers", "offer", "evidence", "limits", "delivery_channel", "capacity", "objections", "lineage"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "version": {"type": "integer", "minimum": 1},
+    "status": {"enum": ["draft", "live", "paused", "retired"]},
+    "owner": {"type": "string"},
+    "name": {"type": "string"},
+    "delivers": {"type": "object", "required": ["outcome", "for_whom", "fit_signs"], "additionalProperties": false,
+      "properties": {"outcome": {"type": "string"}, "for_whom": {"type": "string"}, "fit_signs": {"type": "array", "items": {"type": "string"}}}},
+    "offer": {"type": "object", "required": ["unit", "prices", "pilot_terms", "approved_discounts"], "additionalProperties": false,
+      "properties": {"unit": {"type": "string"},
+        "prices": {"type": "object", "additionalProperties": {"type": "number"}, "description": "price key -> USD; referenced only as {price:<product>.<key>}"},
+        "pilot_terms": {"type": "string"},
+        "approved_discounts": {"type": "array", "items": {"type": "object", "required": ["id", "percent", "for"], "properties": {"id": {"type": "string"}, "percent": {"type": "number"}, "for": {"type": "string"}}}}}},
+    "evidence": {"type": "array", "items": {"type": "object", "required": ["claim_id", "claim", "file", "measured"], "additionalProperties": false,
+      "properties": {"claim_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}, "claim": {"type": "string"}, "file": {"type": "string"}, "measured": {"type": "string"}}}},
+    "limits": {"type": "array", "items": {"type": "string"}},
+    "delivery_channel": {"type": "object", "required": ["kind", "contract"], "additionalProperties": false,
+      "properties": {"kind": {"enum": ["factory-contract-v1", "email-handoff", "none"]}, "contract": {"type": "string"}, "tools": {"type": "array", "items": {"type": "string"}}}},
+    "capacity": {"type": "object", "required": ["pilots_at_once", "lead_time"], "additionalProperties": false,
+      "properties": {"pilots_at_once": {"type": "integer"}, "lead_time": {"type": "string"}}},
+    "objections": {"type": "array", "items": {"type": "object", "required": ["match", "answer"], "additionalProperties": false,
+      "properties": {"match": {"type": "array", "items": {"type": "string"}}, "answer": {"type": "string", "description": "may use {claim:<id>} and {price:<product>.<key>} tags only"}}}},
+    "lineage": {"type": "array", "items": {"type": "object", "required": ["at", "by", "why"]}}
+  }
+}

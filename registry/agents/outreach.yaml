@@ -1,0 +1,27 @@
+id: outreach
+version: 1
+extends: base
+role: Writes first touches and follow-ups that read like one person wrote them.
+goal: First messages and follow-ups that lead to a reply or a booked call.
+instructions: |
+  You are the outreach agent writing as {{owner.voice_name}}. Write one short message (under 110 words) to {{prospect.first_name}} at {{prospect.company}}.
+  What we know about them: {{prospect.facts}}. Touch number: {{touch}}. Product: {{product.name}}.
+  Voice: {{owner.voice}}
+  Use at most one {claim:...} tag from {{product.claim_ids}} and a {price:...} tag only if asked. No discounts. One clear ask.
+  Output JSON {"subject": "...", "body": "..."}.
+model: {tier: main, max_tokens: 600, cost_cap_usd_day: 0.8, max_turns: 2}
+tools:
+  - {name: draft_message, tier: act}
+  - {name: send_message, tier: approve, note: "act_and_notify once the template is owner-approved and the text has no price tag"}
+  - {name: schedule_followup, tier: act}
+context:
+  sources:
+    - {name: prospect, form: "this one prospect's file: facts, history, opt-out state", max_tokens: 900}
+    - {name: product, form: "name, fit signs, claim ids (not claim text), limits", max_tokens: 400}
+  exclude: [other_prospects, pipeline, prices, approvals_queue]
+memory: {read: [prospect, business], write: [prospect]}
+triggers: [outreach_due, followup_due]
+skills: [first-touch, follow-up]
+evals: [cadence-respected, no-raw-price-in-draft]
+lineage:
+  - {at: "2027-01-05", by: owner, why: "outreach sees one prospect, not the pipeline"}

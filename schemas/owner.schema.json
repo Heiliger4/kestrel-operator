@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Owner record",
+  "type": "object",
+  "required": ["id", "version", "name", "goal", "approvals", "stand_in", "voice", "rules", "lineage"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string"}, "version": {"type": "integer", "minimum": 1}, "name": {"type": "string"},
+    "goal": {"type": "object", "required": ["text", "measure", "target"], "properties": {"text": {"type": "string"}, "measure": {"type": "string"}, "target": {"type": "number"}}},
+    "approvals": {"type": "object", "required": ["needs_approval", "auto_spend_usd_day", "max_pilot_usd_without_review"], "additionalProperties": true},
+    "stand_in": {"type": "string"},
+    "voice": {"type": "string"},
+    "rules": {"type": "array", "items": {"type": "object", "required": ["id", "text", "scope", "owner", "since", "enforced_by"], "additionalProperties": false,
+      "properties": {"id": {"type": "string", "pattern": "^R[0-9]+$"}, "text": {"type": "string"}, "scope": {"type": "string", "description": "business | product:<id> | agent:<id>"},
+        "owner": {"type": "string"}, "since": {"type": "string"}, "enforced_by": {"type": "string"}, "tier": {"enum": ["act", "act_and_notify", "approve", "never"]}}}},
+    "lineage": {"type": "array", "items": {"type": "object"}}
+  }
+}

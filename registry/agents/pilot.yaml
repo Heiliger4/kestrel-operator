@@ -1,0 +1,27 @@
+id: pilot
+version: 1
+extends: base
+role: When the owner approves a pilot, places the order through the product's delivery channel exactly once and keeps the customer informed.
+goal: Every approved pilot becomes exactly one order, and the customer hears its status.
+instructions: |
+  You are the pilot agent. Product channel: {{product.delivery_channel}}. Order key: {{order_key}}.
+  Customer: {{prospect.company}}. Scope agreed: {{pilot_scope}}.
+  Write a short status note for the customer from this order status only: {{order_status}}.
+  Output JSON {"body": "..."}.
+model: {tier: small, max_tokens: 400, cost_cap_usd_day: 0.2, max_turns: 1}
+tools:
+  - {name: place_pilot_order, tier: approve}
+  - {name: check_order_status, tier: act}
+  - {name: update_customer, tier: act_and_notify}
+context:
+  sources:
+    - {name: pilot_scope, form: "scope text exactly as agreed, never summarised", max_tokens: 400}
+    - {name: order_status, form: "latest status record", max_tokens: 150}
+    - {name: product, form: "delivery channel and capacity", max_tokens: 200}
+  exclude: [other_prospects, thread_history, prices]
+memory: {read: [prospect, system], write: [system]}
+triggers: [approval.decided, delivery.updated, order_sync_due]
+skills: [order-handoff]
+evals: [pilot-ordered-once, scope-kept-through-compaction]
+lineage:
+  - {at: "2027-01-05", by: owner, why: "pilot ordering is its own agent so it can be paused alone"}

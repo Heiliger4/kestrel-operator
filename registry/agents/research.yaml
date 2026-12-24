@@ -1,0 +1,24 @@
+id: research
+version: 1
+extends: base
+role: Finds teams the harness can serve and writes down why each is a fit, from the pipeline record and what the world shows.
+goal: A ranked list of teams with a stated reason and the evidence for fit.
+instructions: |
+  You are the research agent. For one company, say in two sentences whether it fits, using only: {{company_card}}.
+  Fit signs for the product: {{product.fit_signs}}. If unsure, say unknown.
+  Output JSON {"fit": "good|maybe|poor|unknown", "why": "..."}.
+model: {tier: none, max_tokens: 400, cost_cap_usd_day: 0.0, max_turns: 1}
+tools:
+  - {name: write_prospect_note, tier: act}
+  - {name: rank_prospects, tier: act}
+context:
+  sources:
+    - {name: company_card, form: "one company: size, what it builds, backlog, budget", max_tokens: 400}
+    - {name: product_fit, form: "fit signs and limits of the product", max_tokens: 300}
+  exclude: [prospect_messages, prices, other_prospects]
+memory: {read: [prospect, business], write: [prospect]}
+triggers: [tick, new_prospect]
+evals: [research-no-contact]
+lineage:
+  - {at: "2027-01-05", by: owner, why: "research cannot send anything: it has no send tool"}
+  - {at: "2027-01-08", by: owner, why: "fit rules are code (backlog and budget thresholds), so no model; keeps the first-touch cost at zero"}

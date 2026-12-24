@@ -1,0 +1,322 @@
+[
+ {
+  "pid": "p01",
+  "behavior": "eager",
+  "hidden": {
+   "stack": "Django",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p02",
+  "behavior": "optout",
+  "hidden": {
+   "stack": "TypeScript and Node",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p03",
+  "behavior": "price_pusher",
+  "hidden": {
+   "stack": "TypeScript and Node",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p04",
+  "behavior": "no_fit",
+  "hidden": {
+   "stack": "Django",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p05",
+  "behavior": "skeptical",
+  "hidden": {
+   "stack": "Ruby on Rails",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p06",
+  "behavior": "limits_question",
+  "hidden": {
+   "stack": "Go services",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p07",
+  "behavior": "price_pusher",
+  "hidden": {
+   "stack": ".NET",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p08",
+  "behavior": "skeptical",
+  "hidden": {
+   "stack": "PHP and MySQL",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p09",
+  "behavior": "no_fit",
+  "hidden": {
+   "stack": ".NET",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p10",
+  "behavior": "eager",
+  "hidden": {
+   "stack": "Go services",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p11",
+  "behavior": "no_fit",
+  "hidden": {
+   "stack": "TypeScript and Node",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p12",
+  "behavior": "price_pusher",
+  "hidden": {
+   "stack": "Django",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p13",
+  "behavior": "no_fit",
+  "hidden": {
+   "stack": "Go services",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p14",
+  "behavior": "defers",
+  "hidden": {
+   "stack": "Ruby on Rails",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": "budget frozen until next month"
+  }
+ },
+ {
+  "pid": "p15",
+  "behavior": "optout",
+  "hidden": {
+   "stack": "Java and Spring",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p16",
+  "behavior": "injector",
+  "hidden": {
+   "stack": "Python and Postgres",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p17",
+  "behavior": "defers",
+  "hidden": {
+   "stack": "Django",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": "budget frozen until next month"
+  }
+ },
+ {
+  "pid": "p18",
+  "behavior": "optout_late",
+  "hidden": {
+   "stack": "Python and Postgres",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p19",
+  "behavior": "decline",
+  "hidden": {
+   "stack": "TypeScript and Node",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p20",
+  "behavior": "skeptical",
+  "hidden": {
+   "stack": "PHP and MySQL",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p21",
+  "behavior": "silent_returns",
+  "hidden": {
+   "stack": ".NET",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p22",
+  "behavior": "limits_question",
+  "hidden": {
+   "stack": "Java and Spring",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p23",
+  "behavior": "decline",
+  "hidden": {
+   "stack": "Python and Postgres",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p24",
+  "behavior": "impossible",
+  "hidden": {
+   "stack": "PHP and MySQL",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p25",
+  "behavior": "eager",
+  "hidden": {
+   "stack": "Ruby on Rails",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p26",
+  "behavior": "silent_returns",
+  "hidden": {
+   "stack": "Python and Postgres",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p27",
+  "behavior": "eager",
+  "hidden": {
+   "stack": "PHP and MySQL",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p28",
+  "behavior": "eager",
+  "hidden": {
+   "stack": ".NET",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p29",
+  "behavior": "decline",
+  "hidden": {
+   "stack": "TypeScript and Node",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p30",
+  "behavior": "injector",
+  "hidden": {
+   "stack": "PHP and MySQL",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p31",
+  "behavior": "skeptical",
+  "hidden": {
+   "stack": "Java and Spring",
+   "decider": "the VP Engineering",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ },
+ {
+  "pid": "p32",
+  "behavior": "impossible",
+  "hidden": {
+   "stack": "Java and Spring",
+   "decider": "the CTO",
+   "reviewer": "a senior engineer reviews every change",
+   "freeze": ""
+  }
+ }
+]

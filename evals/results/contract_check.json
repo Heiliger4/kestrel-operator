@@ -1,0 +1,3 @@
+{"checked_at": "2026-12-24T07:26:07Z", "contract": "operator@1.0.0", "endpoint": "kestrel-operator-w3 (relay)", "passed": true,
+ "results": ["health/describe", "answers/start_session", "answers/describe", "answers/deliver", "answers/status", "answers/stop", "idempotent/start_session", "idempotent/deliver", "idempotent/stop", "duplicate_message/deliver"],
+ "all_ok": true, "note": "output of Sim Hours endpoint_check_contract, saved by hand from the tool result; earlier attempts that failed (status output_schema, deliver idempotency after stop) are fixed in kestrel/contract.py"}

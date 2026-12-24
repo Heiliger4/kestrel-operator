@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent record",
+  "type": "object",
+  "required": ["id", "version", "role", "goal", "instructions", "model", "tools", "context", "memory", "triggers"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "version": {"type": "integer", "minimum": 1},
+    "extends": {"type": "string"},
+    "role": {"type": "string"},
+    "goal": {"type": "string"},
+    "instructions": {"type": "string", "description": "template; {{slots}} are filled by the executor from the context recipe"},
+    "model": {"type": "object", "required": ["tier", "max_tokens", "cost_cap_usd_day", "max_turns"], "additionalProperties": false,
+      "properties": {"tier": {"enum": ["none", "small", "main"]}, "max_tokens": {"type": "integer"}, "cost_cap_usd_day": {"type": "number"}, "max_turns": {"type": "integer"}}},
+    "tools": {"type": "array", "items": {"type": "object", "required": ["name", "tier"], "additionalProperties": false,
+      "properties": {"name": {"type": "string"}, "tier": {"enum": ["act", "act_and_notify", "approve", "never"]}, "note": {"type": "string"}}}},
+    "context": {"type": "object", "required": ["sources", "exclude"], "additionalProperties": false,
+      "properties": {"sources": {"type": "array", "items": {"type": "object", "required": ["name", "max_tokens"], "additionalProperties": false,
+        "properties": {"name": {"type": "string"}, "form": {"type": "string"}, "max_tokens": {"type": "integer"}}}},
+        "exclude": {"type": "array", "items": {"type": "string"}}}},
+    "memory": {"type": "object", "required": ["read", "write"], "additionalProperties": false,
+      "properties": {"read": {"type": "array", "items": {"enum": ["prospect", "system", "business"]}}, "write": {"type": "array", "items": {"enum": ["prospect", "system", "business"]}}}},
+    "triggers": {"type": "array", "items": {"type": "string"}},
+    "skills": {"type": "array", "items": {"type": "string"}},
+    "evals": {"type": "array", "items": {"type": "string"}},
+    "lineage": {"type": "array", "items": {"type": "object"}}
+  }
+}

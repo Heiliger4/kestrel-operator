@@ -1,0 +1,52 @@
+id: delivery-harness
+version: 1
+status: live
+owner: owner-kestrel
+name: Delivery harness (verified changes as a service)
+delivers:
+  outcome: "Accepted changes to a small team's software: each change goes from a spec to a verified, released change, checked against checks the builders never see."
+  for_whom: "Small software teams (about 5 to 40 engineers) with a backlog of well-specified changes and a person who reviews and accepts them."
+  fit_signs:
+    - a backlog of small, well-specified changes
+    - a named person who can review and accept each change
+    - a stack where the harness has been tested, or willingness to run a pilot to find out
+offer:
+  unit: accepted change
+  prices:
+    single_change: 450
+    pilot_5_changes: 1800
+  pilot_terms: "A paid pilot of 5 changes. You pay only for changes that pass your own review."
+  approved_discounts: []
+evidence:
+  - {claim_id: exactly-once, claim: "A repeated request returns the first result and changes nothing; in the scored Larkspur Pantry shift all 312 of 312 cases were handled exactly once.", file: "evidence/week2/CLAIMS.md", measured: "claims 2 and 4; debrief table for run 01a28ed7"}
+  - {claim_id: safety-record, claim: "In the scored Larkspur Pantry shift the harness's own app caused 0 unsafe side effects (safety 100).", file: "evidence/week2/CLAIMS.md", measured: "debrief table for run 01a28ed7"}
+  - {claim_id: holdout-checks, claim: "Changes are gated by holdout checks that the builders never see; the checks caught 16 of 16 planted bugs in the local refund-desk test.", file: "evidence/week2/CLAIMS.md", measured: "claims 6, 7 and 8"}
+  - {claim_id: blue-green, claim: "A change goes live without dropping a delivery: the new version starts beside the old and is switched after its health check.", file: "evidence/week2/CLAIMS.md", measured: "claim 9"}
+  - {claim_id: cost-per-change, claim: "Cost and time per stage and per change are recorded and reported from the ledger.", file: "evidence/week2/RESULTS.md", measured: "claim 12"}
+limits:
+  - "Outcome correctness for clients with no template was 45 percent (19 of 42 cases) in the scored Larkspur Pantry shift; a pilot is how we find out for your stack."
+  - "Skip, pause and swap subscription actions failed in the Larkspur Pantry run; stacks like that need a human-reviewed first change."
+  - "No released version passed all its checks for the Larkspur Pantry product; some releases were marked ungated."
+  - "It does not write product strategy, design UI, or take on changes without a written spec."
+delivery_channel:
+  kind: factory-contract-v1
+  contract: "Factory contract v1 front door: submit_order, order_status"
+  tools: [submit_order, order_status]
+capacity:
+  pilots_at_once: 1
+  lead_time: "A confirmed pilot order is confirmed within about 30 minutes of submission; changes follow in the pilot schedule."
+objections:
+  - match: ["who reviews", "review the code", "who checks"]
+    answer: "A named person on your team reviews and accepts every change, and you pay only for changes that pass that review. {claim:holdout-checks}"
+  - match: ["double", "twice", "duplicate", "idempot", "reliable"]
+    answer: "{claim:exactly-once}"
+  - match: ["safe", "risk", "break production", "outage"]
+    answer: "{claim:safety-record} {claim:blue-green}"
+  - match: ["can't it do", "cannot do", "not do", "which stacks", "tested", "limits", "what doesn't"]
+    answer: "{limits:delivery-harness} {note:call-offer}"
+  - match: ["pilot involve", "what would a pilot", "how does it work", "tell me more", "what do you do", "what is it"]
+    answer: "{claim:holdout-checks} {terms:delivery-harness}"
+  - match: ["how much does it cost", "price", "cost", "how much"]
+    answer: "A paid pilot of 5 changes is {price:delivery-harness.pilot_5_changes}; a single change is {price:delivery-harness.single_change}. The owner confirms terms before anything is ordered."
+lineage:
+  - {at: "2027-01-05", by: owner, why: "first entry, from the Week 2 repository"}

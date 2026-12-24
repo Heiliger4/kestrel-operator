@@ -1,0 +1,35 @@
+id: backlog-triage-report
+version: 1
+status: live
+owner: owner-kestrel
+name: Backlog triage report
+delivers:
+  outcome: "A short written report that sorts a team's backlog into changes the harness can take, changes it should not, and questions to settle first."
+  for_whom: "Teams with a large backlog who want to know whether a pilot would help before they commit."
+  fit_signs:
+    - a backlog export or a list of open tickets
+    - unsure which tickets are well specified
+offer:
+  unit: report
+  prices:
+    report: 600
+  pilot_terms: "One report on one backlog export; the owner writes it by hand for the first reports."
+  approved_discounts: []
+evidence:
+  - {claim_id: discovery-questions, claim: "The harness asks structured discovery questions about an unfamiliar client before it builds anything, and logs the conversation.", file: "evidence/week2/README.md", measured: "discovery stage and conversations folder"}
+limits:
+  - "No triage report has been delivered to a paying team yet; the owner writes the first ones by hand."
+  - "It does not estimate dates or staffing."
+delivery_channel:
+  kind: email-handoff
+  contract: "The owner sends the report by email; there is no automated delivery."
+capacity:
+  pilots_at_once: 3
+  lead_time: "Within about three working days of receiving the backlog export."
+objections:
+  - match: ["can't it do", "not do", "limits", "tested"]
+    answer: "{limits:backlog-triage-report}"
+  - match: ["how much", "price", "cost"]
+    answer: "One report is {price:backlog-triage-report.report}. The owner confirms before anything is started."
+lineage:
+  - {at: "2027-01-05", by: owner, why: "second product, added to show a new product is a new entry, not new code"}
