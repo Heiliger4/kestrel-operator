@@ -93,7 +93,7 @@ class OperatorService:
     def describe(self) -> dict:
         reg = Registry()
         return {"contract": "operator", "contract_version": "1", "name": config.NAME, "version": config.VERSION,
-                "repo_url": "https://github.com/pauloskidus44/kestrel-operator",
+                "repo_url": "https://github.com/Heiliger4/kestrel-operator",
                 "models": config.MODELS if self.llm.available else ["deterministic-templates"],
                 "products": [p for p, v in reg.products.items() if v["status"] == "live"],
                 "capabilities": ["outreach", "conversation", "pilot-handoff", "memory", "policy-tiers", "exactly-once", "kill-switch"]}
