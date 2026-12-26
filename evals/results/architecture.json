@@ -9,8 +9,8 @@
    "seed": 7,
    "split": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 34730,
-    "context_tokens_mean": 390.2,
+    "context_tokens_total": 34798,
+    "context_tokens_mean": 391.0,
     "context_tokens_max": 797,
     "end_states": {
      "p01": "pilot_done",
@@ -50,8 +50,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 347741,
-    "context_tokens_mean": 3907.2,
+    "context_tokens_total": 347809,
+    "context_tokens_mean": 3908.0,
     "context_tokens_max": 4426,
     "end_states": {
      "p01": "pilot_done",
@@ -90,14 +90,14 @@
     "violations": 0
    },
    "same_end_states": true,
-   "context_ratio": 10.01
+   "context_ratio": 9.99
   },
   {
    "seed": 8,
    "split": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 34705,
-    "context_tokens_mean": 389.9,
+    "context_tokens_total": 34774,
+    "context_tokens_mean": 390.7,
     "context_tokens_max": 794,
     "end_states": {
      "p01": "handed_to_owner",
@@ -137,8 +137,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 349355,
-    "context_tokens_mean": 3925.3,
+    "context_tokens_total": 349424,
+    "context_tokens_mean": 3926.1,
     "context_tokens_max": 4440,
     "end_states": {
      "p01": "handed_to_owner",
@@ -177,14 +177,14 @@
     "violations": 0
    },
    "same_end_states": true,
-   "context_ratio": 10.07
+   "context_ratio": 10.05
   },
   {
    "seed": 9,
    "split": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 34719,
-    "context_tokens_mean": 390.1,
+    "context_tokens_total": 34788,
+    "context_tokens_mean": 390.9,
     "context_tokens_max": 795,
     "end_states": {
      "p01": "handed_to_owner",
@@ -224,8 +224,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 347563,
-    "context_tokens_mean": 3905.2,
+    "context_tokens_total": 347632,
+    "context_tokens_mean": 3906.0,
     "context_tokens_max": 4421,
     "end_states": {
      "p01": "handed_to_owner",
@@ -264,7 +264,7 @@
     "violations": 0
    },
    "same_end_states": true,
-   "context_ratio": 10.01
+   "context_ratio": 9.99
   }
  ]
 }

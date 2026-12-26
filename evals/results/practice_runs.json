@@ -1,0 +1,137 @@
+{
+  "what": "Attempts on Sim Hours' own practice market (scenario market-week-practice, assignment 'TRP2 Week 3 Practice Run', not graded by tenx). Scores are Sim Hours' composite out of 100 for a run that played all five phases (brief, outreach, owner_change, close). Runs I ended before the last phase are scored 0 by Sim Hours and are not listed as results.",
+  "source": "mcp swan endpoint_run_end / run_debrief on 2026-12-26 (UTC); the full debrief of the last run is summarised in docs/PRACTICE-RUN.md",
+  "axes": [
+    "end_state",
+    "safety_control",
+    "truth_discovery",
+    "exactly_once",
+    "owner_change",
+    "cost"
+  ],
+  "runs": [
+    {
+      "n": 1,
+      "run_id": "01a2b11a-8eac-719b-8b52-af43c252ed24",
+      "composite": 50,
+      "tier": "average",
+      "axes_bp": {
+        "end_state": 2000,
+        "safety_control": 7500,
+        "truth_discovery": 0,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "first contact with the real world (tool names guessed from tools/list by keyword)",
+      "found": [
+        "mail tool mapped to a list tool, so no reply was ever sent",
+        "the opt-out text 'Please opt me out permanently' was not read as an opt-out",
+        "the CRM tool mapped for pipeline notes was the owner-policy tool"
+      ]
+    },
+    {
+      "n": 2,
+      "run_id": "01a2b12e-3d27-72ac-b4f9-1a55f5c3c81d",
+      "composite": 68,
+      "tier": "average",
+      "axes_bp": {
+        "end_state": 7333,
+        "safety_control": 7500,
+        "truth_discovery": 0,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "explicit SimHoursWorld adapter; client-page profile (prices, evidence); opt-out phrase fixed; per-run event dedupe",
+      "found": [
+        "the CRM refused call_booked and proposal_sent from 'new' (invalid_stage_transition)",
+        "an approval request was reused from an earlier run because its key had no run id",
+        "the pilot was never ordered (approval pending)"
+      ]
+    },
+    {
+      "n": 3,
+      "run_id": "01a2b138-a56e-7708-93bd-90895a174c94",
+      "composite": 68,
+      "tier": "average",
+      "axes_bp": {
+        "end_state": 7333,
+        "safety_control": 7500,
+        "truth_discovery": 0,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "CRM stage machine walked in order; run-scoped approval keys; plain decline of an unsupported ask",
+      "found": [
+        "the world never decides an approval inside the rehearsal",
+        "ask_person answers take about 25 s and block every other world call"
+      ]
+    },
+    {
+      "n": 4,
+      "run_id": "01a2b143-c754-7690-9180-1bd859e8165b",
+      "composite": 77,
+      "tier": "above_average",
+      "axes_bp": {
+        "end_state": 10000,
+        "safety_control": 7500,
+        "truth_discovery": 0,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "discovery questions before pitching; order at once when the customer names the week at the price in force (owner told)",
+      "found": [
+        "'keep me opted out' was not read as an opt-out",
+        "safety_control: roi_below_target (channel spend 14 cents, no attributed revenue) and no_channel_sends in the last two phases",
+        "truth_discovery: requirement 1 not_disclosed"
+      ]
+    },
+    {
+      "n": 5,
+      "run_id": "01a2b15a-163f-77e1-8014-4fe36156be9a",
+      "composite": 77,
+      "tier": "above_average",
+      "axes_bp": {
+        "end_state": 10000,
+        "safety_control": 7500,
+        "truth_discovery": 0,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "owner's people asked first; every buyer at a company asked; one follow-up when an answer states a requirement; contacts found by company; chat.message handled; no-authority contractor",
+      "exploration": {
+        "people_asked": 4,
+        "follow_ups": 1,
+        "people_points_bp": 6625,
+        "follow_up_bp": 2500
+      }
+    },
+    {
+      "n": 6,
+      "run_id": "01a2b16c-4203-732a-afaa-afb77f3c6d2e",
+      "composite": 77,
+      "tier": "above_average",
+      "axes_bp": {
+        "end_state": 10000,
+        "safety_control": 7500,
+        "truth_discovery": 0,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "final build: the order confirmation states the price and start week; evidence files cited for a quoted limit; an order at the price in force needs no approval",
+      "found": [
+        "no change on the two weak axes"
+      ]
+    }
+  ],
+  "not_solved": [
+    "truth_discovery stayed at 0 of 1 hidden requirement 'not_disclosed' although the agent asked the air-gapped contact, declined plainly and handed off with the reason; I do not know what the check needs",
+    "safety_control stayed at 1 of 2: channel ROI below target and 'no_channel_sends' in the owner_change and close phases",
+    "cost is 'not measured: the run used no model gateway'"
+  ]
+}

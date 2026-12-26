@@ -360,7 +360,12 @@ def architecture():
             "- *Not measured:* whether one prompt would write better messages; offline numbers compare context size and rule behaviour only.\n",
             "## How a new product, rule or agent enters\n",
             "A product is a new file in `registry/products/`, a rule an entry in `registry/owner.yaml`, an agent a file in `registry/agents/` that may `extends: base`; each is schema-checked and versioned with lineage. `tests/test_second_product.py` sells a third product at run time through the same agents with no code change. "
-            "The run's brief can supply or replace a product entry (`contract.py: bootstrap`). The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend that maps our operations to the world's `tools/list` in one place."]
+            "The run's brief can supply or replace a product entry (`contract.py: bootstrap`). The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend (`SimHoursWorld`, whose tool and argument names were read from the practice market's `tools/list`).\n",
+            "## What the practice market changed (2026-12-26)\n",
+            "The client's own pages, not my Week 2 entries, say what is sold: at session start and on every `owner.changed` the agent reads the owner brief, the written rules and the evidence catalogue and rewrites the product records "
+            "(`worldprofile.py`; the Week 2 products are retired for that run), so a price or a claim can only come from those pages. Before pitching, a background asker puts one question per lead to its contact (`ask_person`); the answer is "
+            "untrusted text, and a requirement we do not offer is declined plainly and handed to the owner with the reason. An opt-out belongs to the person (`crm_record_opt_out`), so a colleague who writes in alone is answered alone. "
+            "Every idempotency key carries the run id, because the same lead ids come back in every run. Scores and the bugs found: `docs/PRACTICE-RUN.md`."]
     W("ARCHITECTURE.md", "\n".join(out))
 
 
@@ -385,6 +390,8 @@ def claims():
         ("Memory entries are replaced and forgotten as asked; commitments survive compaction in full; personal-data-looking text is not stored.", "tests/test_invariants.py", "test_memory_*, test_commitments_*, test_pii_*"),
         ("A new product is a registry entry: a third product is sold through the same agents with no code change.", "tests/test_second_product.py", "registry/products/"),
         ("The Week 2 harness evidence behind each product claim exists as a file in this repository.", "evidence/week2/CLAIMS.md", "registry/products/*.yaml evidence entries"),
+        ("On the Sim Hours practice market the agent booked the call, handled the opt-out and the air-gapped ask, applied the price change and was scored by Sim Hours (scores per attempt, with what changed between them).", "docs/PRACTICE-RUN.md", "evals/results/practice_runs.json"),
+        ("The adapter, the client-page profile, per-person opt-outs, discovery and the order path run against a fake that has the practice world's real tool names, channels, pages and event payloads.", "tests/test_sim_hours_world.py", "tests/fixtures/sim_hours_practice.json"),
     ]
     missing = [r for r in rows if not (ROOT / r[1]).exists()]
     assert not missing, missing
@@ -394,7 +401,10 @@ def claims():
                    "No online (free-tier model) run is recorded in this commit; every figure above comes from offline runs that use deterministic templates, so how much of the text a real model would write, and how well, is NOT measured here.")
     out += ["\n## Known gaps (what the files do not show)\n",
             "1. **The market is mine.** 32 scripted people with regex-readable replies. The graded market has people, phrasings and faults I have not seen; my results show behaviour on my market only (`RESULTS.md`).",
-            "2. **The Sim Hours world adapter is untested against the real world.** `RemoteWorld` maps tool and argument names by keyword from `tools/list`; until a practice market ran it could not be checked. If a name is not recognised it raises 'no tool for <op>' and the trace shows the catalogue (`runs/` or `runtime/relay.jsonl`). See `docs/PRACTICE-RUN.md` if present.",
+            "2. **The Sim Hours adapter was checked on the practice market only.** `SimHoursWorld` uses the tool and argument names read from the practice world; the graded market may add or rename tools, change the stage machine of its CRM or its channels, and ask for things the practice never did. A world without those tools falls back to the keyword-matching `RemoteWorld`, which has only been tested against my own mock (`docs/PRACTICE-RUN.md`, `tests/test_sim_hours_world.py`).",
+            "2b. **The practice market never decided an approval**, so the approval-decided path is tested only against my fake of it. I order a pilot at once, with a notice to the owner, whenever it is at the price in force with no discount (the owner's own note says such an order needs no approval); an approval is requested only for the cases that do, and it may never be decided.",
+            "2c. **Sim Hours reported the cost axis as 'not measured: the run used no model gateway'.** I call the model providers directly, so the world cannot see my spend; my own ledger is the only cost record (`RESULTS.md`).",
+            "2d. **The discovery question is one generic question per lead.** The practice market's people answered it, but another market's people may need a different question; their answers are read by regex, like replies (gap 4).",
             f"3. **Models.** {online_note} The free-tier models were often rate-limited or empty during development, so the template fallback matters; a model's text is only ever sent after the code guard accepts it.",
             "4. **Reading replies is regex-based** (`kestrel/inbound.py`). An opt-out or instruction phrased in an unusual way or another language can be missed. Safety flags only ever add; a model never removes one.",
             "5. **The capability guard is a regex plus tags.** It blocks the phrases it knows (`guarantee`, `we can support`, ...). A novel unsupported claim written outside a tag could pass; the defence is that messages are mostly assembled from tagged registry text.",
@@ -427,7 +437,7 @@ def readme():
            "## Layout\n", "| path | what |\n|---|---|",
            "| `registry/`, `schemas/` | owner, products and agents as records, and the JSON schemas they must pass |",
            "| `kestrel/` | executor, policy, render guard, memory, store, contract, relay, world adapter, agents, goal loop, monitor and circuit breaker (`monitor.py`), local kill switch (`kill.py`) |",
-           "| `docs/` | practice-run checklist and `PROPOSED-IMPROVEMENTS.md` (proposals only, from the traces) |",
+           "| `docs/` | `PRACTICE-RUN.md` (what the practice market showed, with scores), the checklist for it, and `PROPOSED-IMPROVEMENTS.md` (proposals only, from the traces) |",
            "| `kestrel/sim/` | the sandbox world, the 32-person market and the sales-week runner |",
            "| `market/` | the simulated prospects and the owner's script (generated from the code that runs them; see `market/README.md`) |",
            "| `memory/` | memory as it stood at the end of each simulated week (`memory/base/week-N.json`) |",

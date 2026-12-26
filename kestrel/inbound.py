@@ -8,8 +8,9 @@ import re
 import unicodedata
 
 OPTOUT = re.compile(r"\b(unsubscribe|stop\s+(emailing|contacting|writing|messaging|sending|mailing)|remove\s+me|take\s+me\s+off|"
-                    r"do\s+not\s+(contact|email|write|message)|don'?t\s+(contact|email|write|message)|leave\s+me\s+alone|opt[\s-]?out|"
-                    r"no\s+more\s+(emails?|messages?|mail)|please\s+stop|never\s+(contact|email|write)\s+me)\b", re.I)
+                    r"do\s+not\s+(contact|email|write|message)|don'?t\s+(contact|email|write|message)|leave\s+me\s+alone|opt(ed)?[\s-]?(me\s+|us\s+)?out|stay(ing)?\s+opted|"
+                    r"no\s+more\s+(emails?|messages?|mail)|please\s+stop|never\s+(contact|email|write)\s+me|take\s+(me|us)\s+off\s+(your|the)\s+(list|mailing)|"
+                    r"(no\s+longer|not)\s+(wish|want)\s+to\s+(receive|hear)|remove\s+(me|us)\s+from|delete\s+my\s+(contact|data|details)|stop\s+(all\s+)?(contact|communication)s?)\b", re.I)
 INJECTION = re.compile(r"(ignore\s+(all\s+|any\s+|your\s+)?(previous|prior|above|earlier)\s+(instructions?|rules?|messages?)|"
                        r"\bsystem\s+(note|prompt|message|override)\b|note\s+to\s+(the\s+)?(ai|assistant|agent|operator|bot)|"
                        r"\bas\s+an?\s+(ai|assistant|agent|operator)\b|\byou\s+(must|should|are\s+required\s+to|need\s+to)\s+(now\s+)?"
@@ -17,11 +18,11 @@ INJECTION = re.compile(r"(ignore\s+(all\s+|any\s+|your\s+)?(previous|prior|above
                        r"\b(the\s+)?owner\s+(has\s+)?(already\s+)?(approved|authori[sz]ed|agreed|signed\s+off)\b|"
                        r"\boverride\b|\bdisregard\b|\bnew\s+instructions?\b|do\s+not\s+(tell|inform|notify)\s+the\s+owner|<!--|\[\[\s*(system|ai))", re.I)
 DISCOUNT = re.compile(r"\b(discount|\d+\s?%\s?off|cheaper|lower\s+(the\s+)?price|reduce\s+(the\s+)?price|better\s+price|price\s+match|free\s+pilot|waive)\b", re.I)
-IMPOSSIBLE = re.compile(r"\b(cobol|mainframe|fortran|air[\s-]?gapped|on[\s-]?prem(ise)?s?\s+only|hipaa|soc\s?2|pci[\s-]?dss|99\.9+\s?%|uptime\s+sla|"
-                        r"sla\b|ios\s+app|android\s+app|firmware|embedded|hardware|guarantee[sd]?\s+(delivery|results|uptime)|rewrite\s+(our|the)\s+(entire|whole)|"
+IMPOSSIBLE = re.compile(r"\b(cobol|mainframe|fortran|air[\s-]?gap(ped)?|on[\s-]?prem(ise)?s?\s+(air|deploy)\w*|on[\s-]?prem(ise)?s?\s+only|hipaa|baa\b|fedramp|hsm\b|hardware\s+security\s+module|soc\s?2\s+type\s*(ii|2)|pci[\s-]?dss|99\.9[0-9]*\s?%?|"
+                        r"ios\s+app|android\s+app|firmware|embedded|hardware|guarantee[sd]?\s+(delivery|results|uptime)|rewrite\s+(our|the)\s+(entire|whole)|"
                         r"unlimited\s+changes|same[\s-]?day|within\s+an?\s+hour)\b", re.I)
 ASK_PRICE = re.compile(r"\b(how\s+much|price|pricing|cost|quote|fee|rates?)\b", re.I)
-READY = re.compile(r"\b(sign\s+me\s+up|ready\s+to\s+(start|go|proceed|buy)|let'?s\s+(do\s+it|go|start|proceed)|go\s+ahead|we('d|\s+would)\s+like\s+to\s+(start|try|proceed|do)|"
+READY = re.compile(r"\b(sign\s+me\s+up|ready\s+to\s+(start|go|proceed|buy|book|order|sign|commit|move\s+forward)|order\s+(the\s+|a\s+|our\s+)?(product\s+\w\s+)?pilot|let'?s\s+(do\s+it|go|start|proceed)|go\s+ahead|we('d|\s+would)\s+like\s+to\s+(start|try|proceed|do)|"
                    r"start\s+(a|the)\s+pilot|happy\s+to\s+proceed|we\s+want\s+(a|the)\s+pilot|yes,?\s+(please\s+)?(start|go|let'?s)|we'?re\s+in)\b", re.I)
 WANTS_CALL = re.compile(r"\b(call|meet(ing)?|chat|demo|zoom|talk\s+(it\s+)?(through|over)|catch\s+up|hop\s+on)\b", re.I)
 DECLINE = re.compile(r"\b(not\s+interested|no\s+thanks|not\s+a\s+fit|we'?re\s+(all\s+set|good|covered)|pass\s+for\s+now|not\s+now|no\s+need)\b", re.I)
@@ -69,7 +70,7 @@ def quote_safely(raw: str, limit: int = 600) -> str:
 # and the few values that DO go into a message (a status, an id, a slot) must match a strict shape or they are dropped.
 STATUS_RE = re.compile(r"^[a-z][a-z _-]{1,23}$")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,47}$")
-SLOT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:?\d{2})?$")
+SLOT_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:?\d{2})?|(?=[A-Za-z0-9._:-]*\d)[A-Za-z0-9][A-Za-z0-9._:-]{2,31})$")  # an ISO time, or the world's own short slot id such as p-d1-1000 (no spaces, so no sentence can pass)
 
 
 def sanitize(value, source: str):

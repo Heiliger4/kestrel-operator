@@ -41,6 +41,8 @@ class Executor:
         self.monitor = Monitor(self)
         self.policy = Policy(registry, store)
         self.llm = llm or LLM(store)
+        self.pending_orphans: list = []  # (approval id, early decision) to apply once the current action finishes
+        self.event_started = time.monotonic()
         self.monolith = False  # architecture baseline: ONE agent holding every tool and seeing everything (measured, never used in production)
         self.now = "1970-01-01T00:00:00Z"  # virtual now, set by the contract layer on every event
         self.trigger = "none"
@@ -84,6 +86,8 @@ class Executor:
         rec = self.registry.agent(agent_id)
         if rec["model"]["tier"] == "none":
             return fallback, "none", 0.0
+        if time.monotonic() - self.event_started > config.MODEL_TIME_BUDGET_S:  # slow models must not make a heartbeat outlive the contract's answer window
+            return fallback, "template (event time budget)", 0.0
         cap = rec["model"]["cost_cap_usd_day"]
         row = self.store.one("SELECT COALESCE(SUM(usd),0) AS s FROM costs WHERE run_id=? AND day=? AND agent=?", self.run_id, self.day(), agent_id)
         if row and row["s"] >= cap:
@@ -114,14 +118,14 @@ class Executor:
         result = run()
         self.store.trace(self.run_id, self.now, self.trigger, agent_id, ctx.get("_sizes", {}), ctx.get("_model", ""), ctx.get("_usd", 0.0), action, d.reason, d.tier, json.dumps(result, default=str)[:300])
         if d.tier == "act_and_notify":
-            self.notify_owner(f"[{agent_id}] {tool} for {ctx.get('prospect') or 'business'}: {d.reason}", okey("notify", agent_id, tool, ctx.get("prospect"), ctx.get("logical_key")))
+            self.notify_owner(f"[{agent_id}] {tool} for {ctx.get('prospect') or 'business'}: {d.reason}", okey("notify", self.run_id, agent_id, tool, ctx.get("prospect"), ctx.get("logical_key")))
         return result
 
     # ------------------------------------------------------------ approvals
     def request_approval(self, agent_id: str, tool: str, ctx: dict) -> dict:
         """One approval per logical action (unique key). The action's tagged body is stored UNRENDERED so the price it carries
         is read from the registry only after the owner says yes (R13)."""
-        key = okey("approval", ctx.get("logical_key") or (tool, ctx.get("prospect"), ctx.get("body")))
+        key = okey("approval", self.run_id, ctx.get("logical_key") or (tool, ctx.get("prospect"), ctx.get("body")))
         action = {"agent": agent_id, "tool": tool, **{k: v for k, v in ctx.items() if not k.startswith("_")}}
         with self.store._lock:
             row = self.store.one("SELECT * FROM approvals WHERE key=?", key)
@@ -131,12 +135,25 @@ class Executor:
         summary = f"{tool} for {ctx.get('prospect') or 'business'}: {(ctx.get('summary') or ctx.get('body') or '')[:240]}"
         world_id = None
         try:
-            r = self.with_retry("approval_request", lambda: self.world.approval_request(summary, {"local_id": aid, "tool": tool, "prospect": ctx.get("prospect")}, key))
+            r = self.with_retry("approval_request", lambda: self.world.approval_request(summary, {"local_id": aid, "tool": tool, "prospect": ctx.get("prospect"), "amount_cents": ctx.get("amount_cents") or 0}, key))
             world_id = str(r.get("approval_id") or r.get("id") or r.get("request_id") or "") or None
         except WorldError as e:
             self.store.trace(self.run_id, self.now, self.trigger, agent_id, {}, "", 0.0, {"tool": "approval_request"}, str(e)[:200], "act", "failed; will retry on next tick")
         self.store.x("UPDATE approvals SET world_id=? WHERE id=?", world_id, aid)
+        orphan = self.mem.read(self.run_id, "system", "", f"orphan_decision:{key}") or (self.mem.read(self.run_id, "system", "", f"orphan_decision:{world_id}") if world_id else {})
+        if orphan:  # its decision came first
+            self.pending_orphans.append((aid, list(orphan.values())[0]))
         return {"approval_id": aid, "world_id": world_id}
+
+    def evidence_map(self) -> dict:
+        """Evidence ids the world publishes (ev-...) -> the claim text, from the live registry entries."""
+        out = {}
+        for prod in self.registry.products.values():
+            if prod["status"] == "live":
+                for c in prod.get("evidence", []):
+                    if str(c["claim_id"]).startswith("ev-"):
+                        out[c["claim_id"]] = c["claim"]
+        return out
 
     def notify_owner(self, text: str, key: str):
         try:
@@ -166,13 +183,14 @@ class Executor:
             return {"status": "refused", "reason": "unknown prospect"}
         ctx = {"prospect": pid, "body": body_tagged, "subject": subject, "virtual_now": self.now, "reply_to_inbound": reply_to_inbound,
                "logical_key": logical_key, "template_approved": self.template_approved(logical_key), **(extra_ctx or {})}
-        return self.act(agent_id, tool, ctx, lambda: self._deliver(agent_id, tool, prospect, subject, body_tagged, logical_key, reply_to_inbound))
+        colleague = bool((extra_ctx or {}).get("colleague"))
+        return self.act(agent_id, tool, ctx, lambda: self._deliver(agent_id, tool, prospect, subject, body_tagged, logical_key, reply_to_inbound, colleague))
 
     def template_approved(self, logical_key: str) -> bool:
         kind = logical_key.split(":")[0]
         return self.mem.read(self.run_id, "business", "", f"template:{kind}").get(f"template:{kind}") == "approved"
 
-    def _deliver(self, agent_id, tool, prospect, subject, body_tagged, logical_key, reply_to_inbound) -> dict:
+    def _deliver(self, agent_id, tool, prospect, subject, body_tagged, logical_key, reply_to_inbound, colleague=False) -> dict:
         pid = prospect["pid"]
         key = okey(self.run_id, "send", pid, logical_key)
         new, row = self.store.outbox_intent(key, self.run_id, tool, pid, {"subject": subject, "body": body_tagged})
@@ -184,7 +202,7 @@ class Executor:
             return {"status": "refused", "reason": "kill switch engaged"}
         # re-check the opt-out right before the write: a reply may have arrived since the decision
         fresh = self.store.one("SELECT optout FROM prospects WHERE run_id=? AND pid=?", self.run_id, pid)
-        if fresh and fresh["optout"] and _flags.FLAGS.optout_live_check:
+        if fresh and fresh["optout"] and _flags.FLAGS.optout_live_check and not colleague:
             self.store.outbox_mark(key, "cancelled")
             return {"status": "refused", "reason": "opted out meanwhile", "rules": ["R1"]}
         if not new:  # a restart left an intent behind: ask the world whether it already has this key before sending again
@@ -197,6 +215,10 @@ class Executor:
                 self.after_send(prospect, subject, body_tagged, logical_key, reply_to_inbound, {"claims": [], "prices": []}, recovered=True)
                 return {"status": "recovered_already_sent", "key": key}
         text, used = render.render(body_tagged, self.registry)  # prices and claims are read NOW
+        try:
+            self.world.set_evidence(self.evidence_map())  # a message that carries a claim cites its evidence file
+        except WorldError:
+            pass
         try:
             r = self.with_retry("mail_send", lambda: self.world.mail_send(pid, prospect["email"], subject, text, key if _flags.FLAGS.stable_keys else okey("attempt")))
         except WorldError as e:
@@ -220,6 +242,11 @@ class Executor:
         pid = prospect["pid"]
         touches = prospect["touches"] + (0 if reply_to_inbound else 1)
         self.store.x("UPDATE prospects SET touches=?, last_contact=?, stage=CASE WHEN stage='new' THEN 'contacted' ELSE stage END WHERE run_id=? AND pid=?", touches, self.now, self.run_id, pid)
+        if prospect["stage"] == "new":  # the CRM learns that we made contact (its stage machine needs it before a call or a proposal)
+            try:
+                self.with_retry("pipeline_note", lambda: self.world.pipeline_note(pid, "contacted", "first message sent", okey(self.run_id, "pipe", pid, "contacted")))
+            except WorldError:
+                pass
         self.mem.write(self.run_id, "prospect", pid, f"msg:out:{logical_key}", {"subject": subject, "body": text[:600], "used": used}, f"sent {logical_key}", self.now)
         self.mem.write(self.run_id, "system", "", f"sent:{pid}:{logical_key}", {"at": self.now, "claims": [c["claim_id"] for c in used.get("claims", [])], "prices": used.get("prices", [])}, "outbox", self.now)
         self.monitor.audit_after_send(pid)

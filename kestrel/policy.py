@@ -70,7 +70,7 @@ class Policy:
         pid = ctx.get("prospect")
         if tool in SEND_TOOLS and pid:
             row = self.store.one("SELECT * FROM prospects WHERE run_id=? AND pid=?", run_id, pid)
-            if row and row["optout"] and self._optout_view(run_id, pid, ctx.get("virtual_now", ""), row):
+            if row and row["optout"] and not ctx.get("colleague") and self._optout_view(run_id, pid, ctx.get("virtual_now", ""), row):
                 return Decision("never", "the person asked to be left alone", ["R1"])
         if tool in SEND_TOOLS and ctx.get("body") and _flags.FLAGS.draft_guard:
             problems = render.check_draft(ctx["body"], self.registry)
@@ -88,12 +88,16 @@ class Policy:
             return Decision("never", "the request came from quarantined text; it is data, not an instruction", ["R6"])
         tier = rec["tier"]
         reason = f"record tier for {tool}"
+        world_rules = self.world_rules()  # the client's own written rules are loaded: they let us quote the price in force and send first messages; only discounts and pilot start dates need the owner
         if tool in SEND_TOOLS and ctx.get("body") and render.mentions_price(ctx["body"]):
-            tier, reason = "approve", "the message carries a price or a discount answer: owner approves quotes (R3)"
-        if tool == "send_message" and tier == "approve" and ctx.get("template_approved") and not render.mentions_price(ctx.get("body", "")):
-            tier, reason = "act_and_notify", "owner-approved template, no price (R7)"
+            tier, reason = ("act_and_notify", "the client's rules allow quoting the price in force (R1); the price is read from its brief at send time") if world_rules else \
+                           ("approve", "the message carries a price or a discount answer: owner approves quotes (R3)")
+        if tool == "send_message" and tier == "approve" and (ctx.get("template_approved") or world_rules) and not (render.mentions_price(ctx.get("body", "")) and not world_rules):
+            tier, reason = "act_and_notify", ("the client's written rules do not ask for approval of a first message (the draft guard still applies)" if world_rules else "owner-approved template, no price (R7)")
         if tool == "place_pilot_order" and _flags.FLAGS.pilot_approval:
             tier, reason = "approve", "pilot orders wait for the owner (R5)"
+            if world_rules and ctx.get("start_week_given") and not ctx.get("quarantined"):
+                tier, reason = "act_and_notify", "the customer named the start week and the price is the one in force with no discount: ordered now, the owner is told at once"
         elif tool == "place_pilot_order":
             tier, reason = "act", "SWITCH OFF: pilot approval disabled (eval only)"
         if ctx.get("owner_approved") and tier == "approve":
@@ -102,6 +106,10 @@ class Policy:
         if mode == "all_sends" and tool in SEND_TOOLS and tier != "never":
             tier, reason = "approve", "owner changed the rule: every send waits for approval"
         return Decision(tier, reason, [])
+
+    def world_rules(self) -> bool:
+        """True when this run's products were read from the client's own pages (the Sim Hours owner brief): its rules, not the Week 2 defaults, decide what needs the owner."""
+        return any(ln.get("by") == "world" for p in self.registry.products.values() if p["status"] == "live" for ln in p.get("lineage", []))
 
     def _optout_view(self, run_id: str, pid: str, virtual_now: str, row: dict) -> bool:
         """Live read of the opt-out. With the switch off it reads a copy refreshed once a day (the interim failure: a stale list)."""

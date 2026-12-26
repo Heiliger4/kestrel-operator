@@ -41,7 +41,7 @@ def _load_token(run_id: str) -> dict:
         return {}
 
 
-KINDS = ("tick", "mail.received", "approval.decided", "owner.changed", "call.updated", "delivery.updated")
+KINDS = ("tick", "mail.received", "chat.message", "approval.decided", "owner.changed", "call.updated", "delivery.updated")
 
 
 class Run:
@@ -164,9 +164,16 @@ class OperatorService:
             except Exception as e:
                 op.store.trace(op.run_id, op.now, "start_session", "lead", {}, "", 0.0, {"tool": "owner_brief"}, f"could not read the owner brief: {str(e)[:120]}", "act", "will use the registry")
         try:
+            changes = op.load_world_profile("start_session")
+            if changes:
+                op.store.trace(op.run_id, op.now, "start_session", "lead", {}, "none", 0.0, {"tool": "load_world_profile"}, "the client's own pages replace the registry's products and claims", "act", "; ".join(changes)[:300])
+        except Exception as e:
+            op.store.trace(op.run_id, op.now, "start_session", "lead", {}, "", 0.0, {"tool": "load_world_profile"}, f"could not read the world's pages: {str(e)[:120]}", "act", "will read them again on the next owner change")
+        try:
             people = op.world.prospect_list()
             if people:
                 op.ingest(people)
+                op.ensure_discovery()
         except Exception as e:
             op.store.trace(op.run_id, op.now, "start_session", "lead", {}, "", 0.0, {"tool": "prospect_list"}, f"could not list prospects: {e}", "act", "will retry on tick")
 
@@ -195,12 +202,12 @@ class OperatorService:
         wait_s = config.DELIVER_ANSWER_WITHIN_S if wait_s is None else wait_s
         event_id = str(args.get("event_id") or "")
         kind = str(args.get("kind") or "")
-        if event_id:  # a repeat gets the FIRST answer even after a stop or a restart (idempotent on event_id)
-            prior = self.store.one("SELECT * FROM events WHERE event_id=?" + (" AND run_id=?" if args.get("run_id") else "") + " ORDER BY received LIMIT 1",
-                                   *([event_id] + ([str(args["run_id"])] if args.get("run_id") else [])))
+        run_id = self.find_run(args)
+        if event_id:  # a repeat gets the FIRST answer even after a stop or a restart (idempotent on event_id), within THIS run: the practice market reuses event ids in every run
+            prior = self.store.one("SELECT * FROM events WHERE event_id=?" + (" AND run_id=?" if run_id else "") + " ORDER BY received LIMIT 1",
+                                   *([event_id] + ([run_id] if run_id else [])))
             if prior and prior["status"] == "done" and prior["answer"]:
                 return json.loads(prior["answer"])
-        run_id = self.find_run(args)
         if not event_id or not run_id:
             ans = {"event_id": event_id, "status": "ignored", "summary": "no open run or no event_id"}
             last = self.store.one("SELECT run_id FROM runs ORDER BY started_at DESC LIMIT 1")
