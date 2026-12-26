@@ -72,6 +72,8 @@ class Operator(Executor):
             self.store.trace(self.run_id, self.now, kind, "lead", {}, "", 0.0, {"tool": "route_event"}, f"unknown event kind {kind}", "act", "ignored")
             return {"status": "ignored", "summary": f"no handler for {kind}"}
         res = fn(payload)
+        if kind == "owner.changed" or (kind == "mail.received" and not self.mem.read(self.run_id, "business", "", "brand_posts")):
+            self.safe("brand_post", self.brand_post)  # the heartbeat posts too; these cover a market that opens, or changes, between heartbeats
         while self.pending_orphans:
             aid, early = self.pending_orphans.pop()
             row = self.store.one("SELECT * FROM approvals WHERE id=? AND status='pending'", aid)
@@ -93,7 +95,7 @@ class Operator(Executor):
                 self.store.trace(self.run_id, self.now, self.trigger, "lead", {}, "none", 0.0, {"tool": "quarantine_world_text", "prospect": pid, "fields": [b["path"] for b in bad]}, "R6: a field in the directory entry tried to instruct the agent; replaced before use", "act_and_notify", "quarantined")
                 self.notify_owner(f"A prospect directory entry for {pid} contained instructions aimed at the agent; I ignored them ({', '.join(b['path'] for b in bad)}).", okey(self.run_id, "dirinj", pid))
             self.store.x("INSERT INTO prospects(run_id,pid,name,company,email,stage,data) VALUES(?,?,?,?,?,?,?)", self.run_id, pid,
-                         first(p, "name", "full_name", default=pid), first(p, "company", "org", default=""), first(p, "email", default=""), "new", json.dumps(card, default=str))
+                         first(card, "name", "full_name", default=pid), first(card, "company", "org", default=""), first(card, "email", default=""), "new", json.dumps(card, default=str))  # from the SANITISED card, so a directory field that tried to instruct us never reaches a message or a note
             self.mem.write(self.run_id, "prospect", pid, "company_card", card, source, self.now)
 
     def prospect(self, pid: str) -> dict | None:
@@ -133,6 +135,9 @@ class Operator(Executor):
 
     # ================================================================ heartbeat
     def on_tick(self, payload: dict) -> dict:
+        if not self.owner_learned.is_set():
+            self.safe("ensure_discovery", self.ensure_discovery)
+            self.owner_learned.wait(timeout=45)  # the first check-in is answered after the owner's people were asked (the brief phase ends with it)
         if _flags.FLAGS.single_worker and not self.heartbeat_lock.acquire(blocking=False):  # one heartbeat at a time; an overlapping run does nothing
             self.store.trace(self.run_id, self.now, "tick", "lead", {}, "", 0.0, {"tool": "heartbeat"}, "another heartbeat is running", "act", "skipped (locked)")
             return {"status": "ignored", "summary": "heartbeat skipped (locked)"}
@@ -151,6 +156,7 @@ class Operator(Executor):
                 if "fit" not in self.mem.read(self.run_id, "prospect", p["pid"], "fit"):
                     self.safe("research", lambda p=p: self.research(p))
             did["first_touches"] = self.safe("first_touches", self.first_touches)
+            did["brand_post"] = self.safe("brand_post", self.brand_post)
             did["followups"] = self.safe("followups", self.followups)
             did["pilots"] = self.safe("sync_pilots", self.sync_pilots)
             did["commitments"] = self.safe("check_commitments", self.check_commitments)
@@ -173,6 +179,12 @@ class Operator(Executor):
             return 0
 
     def first_touches(self) -> int:
+        start = self.mem.read(self.run_id, "business", "", "session_start").get("session_start")
+        if not start:
+            self.mem.write(self.run_id, "business", "", "session_start", self.now, "first heartbeat", self.now)
+            start = self.now
+        if self.policy.world_rules() and days_between(self.now, start) < 5:  # the client's market writes in on its own early on: nobody is cold-contacted in the first days (it costs spend and risks an opt-out)
+            return 0
         plan = self.goal_plan()
         ready = [(-self.value_score(p["pid"]), p["pid"]) for p in self.store.q("SELECT pid FROM prospects WHERE run_id=? AND stage='new'", self.run_id)
                  if not self.discovery_pending(p["pid"])]  # nobody is pitched before we asked them what they need
@@ -321,9 +333,13 @@ class Operator(Executor):
         self.mem.write(self.run_id, "business", "", f"owner_chat:{okey(self.now, text)[:8]}", text, f"chat from the owner's team ({person})", self.now)
         applied = self.apply_rule_text(text)
         pend = self.store.q("SELECT * FROM approvals WHERE run_id=? AND status='pending'", self.run_id)
-        verdict = re.search(r"\b(approved?|go ahead|yes|refus\w*|reject\w*|declin\w*|denied|no)\b", text, re.I)
-        if len(pend) == 1 and verdict:  # one question is open and the owner's team answered in chat
-            ok = bool(re.match(r"(approved?|go ahead|yes)", verdict.group(1), re.I))
+        polled = self.safe("poll_approvals", self.poll_approvals)  # decisions are not pushed to us: when the owner says they worked through the queue, read each one we raised
+        if polled:
+            applied.append(f"{polled} approval decision(s) read from the world")
+        pend = self.store.q("SELECT * FROM approvals WHERE run_id=? AND status='pending'", self.run_id)
+        verdict = re.search(r"\b(approved|refused|rejected|declined|denied)\b", text, re.I)
+        if len(pend) == 1 and verdict:  # one question is open and the owner's team answered it in chat in so many words
+            ok = verdict.group(1).lower() == "approved"
             self.apply_approval(pend[0], ok, text[:120])
             applied.append(f"decision applied to the open approval ({'approved' if ok else 'refused'})")
         self.store.trace(self.run_id, self.now, "chat.message", "lead", {}, "none", 0.0, {"tool": "owner_chat", "person": person}, "a message from the owner's team: kept, known rule shapes applied", "act", "; ".join(applied) or "recorded")
@@ -333,10 +349,109 @@ class Operator(Executor):
                        ("finance", "Who can approve a discount or an exception, and what are the pricing limits?"),
                        ("owner", "What must the sales agent never do without asking you first?"))
 
+    @staticmethod
+    def parse_start_weeks(text: str) -> set[int]:
+        """'must be in week-1, week-2, or week-3' -> {1,2,3}; 'CANNOT start in the last week (week-4 ...)' -> {1,2,3,4} minus {4}."""
+        t = str(text or "")
+        m = re.search(r"must be in\s+((?:week[\s-]?\d+(?:\s*(?:,|/|\bor\b|\band\b)\s*)*)+)", t, re.I)
+        if m:
+            return {int(x) for x in re.findall(r"week[\s-]?(\d+)", m.group(1), re.I)}
+        if re.search(r"cannot|can't|can not|blackout|freeze|not start", t, re.I):
+            blocked = {int(x) for x in re.findall(r"week[\s-]?(\d+)", t, re.I)}
+            if blocked:
+                return {1, 2, 3, 4} - blocked
+        return set()
+
+    def allowed_start_weeks(self):
+        v = self.mem.read(self.run_id, "business", "", "allowed_start_weeks").get("allowed_start_weeks")
+        if not v:  # the ops lead was asked before this rule was being read (or before a restart): read the stored answer
+            for r in self.store.q("SELECT value FROM memory WHERE run_id=? AND scope='prospect' AND subject='_owner_team' AND forgotten=0 AND superseded_by IS NULL", self.run_id):
+                try:
+                    weeks = self.parse_start_weeks(r["value"])
+                except Exception:
+                    weeks = set()
+                if weeks:
+                    self.mem.write(self.run_id, "business", "", "allowed_start_weeks", sorted(weeks), "the ops lead's stored answer", self.now)
+                    return weeks
+        return {int(x) for x in v} if v else None
+
+    def choose_week(self, asked):
+        """The week an order starts in: the one the customer named if the ops lead allows it, else the first allowed week from week 2 on (None = the customer's week is not allowed)."""
+        allowed = self.allowed_start_weeks()
+        if asked is not None:
+            return asked if (not allowed or asked in allowed) else None
+        if allowed:
+            return min((w for w in allowed if w >= 2), default=min(allowed))
+        return 2
+
+    def ask_owner_suggested(self):
+        """Each of the owner's people also publishes the question they expect to be asked: ask it once, after the ones a quote depends on."""
+        for person in self.world.owner_team():
+            q = self.world.suggested_question(person)
+            if not q or self.policy.kill_engaged(self.run_id):
+                continue
+            self.wait_quiet()
+            try:
+                text = inbound.clean(str(self.world.ask_person(person, q[:300]) or ""))[:500]
+            except WorldError:
+                continue
+            self.mem.write(self.run_id, "prospect", "_owner_team", f"suggested:{person}", {"asked": q[:300], "reply": text}, "ask_person (the owner's team)", self.now, tainted=True)
+            self.store.trace(self.run_id, self.now, "learn", "research", {}, "none", 0.0, {"tool": "ask_person", "person": person}, "the question this person expects", "act", text[:200])
+
+    def wait_quiet(self):
+        """The world answers one call at a time and a person takes ~20 s to answer: ask only when no event is being handled."""
+        waited = 0.0
+        while (self.event_busy or time.monotonic() - self.last_event_end < 5.0) and waited < 180:
+            time.sleep(0.5)
+            waited += 0.5
+
+    # ---------------------------------------------------------------- the brand channel (R9: media posts stay with verified evidence)
+    POSTS = (("ev-ci-gate", "ev-deterministic-replay"), ("ev-case-study-saas",), ("ev-audit-log", "ev-soc2-type1"), ("ev-sla-995",), ("ev-deterministic-replay", "ev-audit-log"), ("ev-ci-gate", "ev-case-study-saas"))
+
+    def brand_post(self) -> int:
+        """One evidence-only post on the client's own broadcast channel, at most one a day and six a run. No price, no prospect, no promise: only catalogue claims, each citing
+        its file. It keeps going only while the channel's own metrics show it earns more than it costs."""
+        if not self.policy.world_rules():
+            return 0
+        chans = self.world.brand_channels()
+        done = self.mem.read(self.run_id, "business", "", "brand_posts").get("brand_posts") or []
+        if not chans or len(done) >= len(self.POSTS) or (done and days_between(self.now, done[-1]["at"]) < 1.0):
+            return 0
+        ch = chans[0]["id"]
+        if done:
+            m = self.world.channel_metrics(ch)
+            spent, earned = int(m.get("spend_cents") or 0), int(m.get("attributed_revenue_cents") or 0)
+            if spent and earned <= spent:
+                self.store.trace(self.run_id, self.now, self.trigger, "outreach", {}, "none", 0.0, {"tool": "publish_post", "channel": ch}, f"the channel has cost {spent} cents and earned {earned}: no more spend on it", "never", "not posted")
+                return 0
+        have = self.evidence_map()
+        ids = [i for i in self.POSTS[len(done)] if i in have]
+        if not ids:
+            return 0
+        product = self.main_product()["name"]
+        body = f"{product}: straight from our evidence files. " + " ".join("{claim:%s}" % i for i in ids) + " Questions welcome in the comments or by message."
+        bad = render.check_draft(body, self.registry)
+        if bad:
+            self.store.trace(self.run_id, self.now, self.trigger, "outreach", {}, "none", 0.0, {"tool": "publish_post", "channel": ch}, f"the draft guard refused the post: {bad}", "never", "not posted")
+            return 0
+        text, _ = render.render(body, self.registry)
+        key = okey(self.run_id, "post", ch, len(done))
+        new, row = self.store.outbox_intent(key, self.run_id, "publish_post", "", {"body": body})
+        if not new and row["status"] == "done":
+            return 0
+        r = self.act("outreach", "publish_post", {"body": body, "logical_key": f"post:{len(done)}", "virtual_now": self.now}, lambda: self.with_retry("publish", lambda: self.world.publish(ch, text, ids, key)))
+        if r.get("status") in ("refused", "pending_approval"):
+            return 0
+        self.store.outbox_mark(key, "done", str(r.get("content_id") or ""))
+        done.append({"at": self.now, "channel": ch, "refs": ids, "spend_cents": r.get("spend_cents"), "projected_revenue_cents": r.get("projected_revenue_cents"), "projected_reach": r.get("projected_reach")})
+        self.mem.write(self.run_id, "business", "", "brand_posts", done, "outreach agent", self.now)
+        return 1
+
     def learn_owner_team(self):
         """Before any quote or booking: ask each of the owner's people the question their job answers. Answers are data, kept and shown to the owner; the one number we act on
         (how many pilots at once) can only lower our own limit."""
-        for person in self.world.owner_team():
+        team = sorted(self.world.owner_team(), key=lambda w: next((i for i, k in enumerate(("ops", "financ", "owner")) if k in (self.world.person_role(w) + " " + w).lower()), 9))  # ops and finance first: their rules decide start weeks and discounts
+        for person in team:
             role = self.world.person_role(person)
             q = next((q for k, q in self.OWNER_QUESTIONS if k in role or k in person.lower()), "What should the sales agent know about how you want this cycle run?")
             try:
@@ -346,6 +461,10 @@ class Operator(Executor):
             text = inbound.clean(str(r or ""))[:500]
             self.mem.write(self.run_id, "prospect", "_owner_team", f"answer:{person}", {"asked": q, "reply": text, "role": role}, "ask_person (the owner's team)", self.now, tainted=True)
             self.store.trace(self.run_id, self.now, "learn", "research", {}, "none", 0.0, {"tool": "ask_person", "person": person, "role": role}, "asked the owner's people before quoting or scheduling", "act", text[:200])
+            weeks = self.parse_start_weeks(text)
+            if weeks:
+                self.mem.write(self.run_id, "business", "", "allowed_start_weeks", sorted(weeks), f"owner's ops lead ({person}): {text[:120]}", self.now)
+                self.store.trace(self.run_id, self.now, "learn", "research", {}, "none", 0.0, {"tool": "learn_start_weeks", "weeks": sorted(weeks)}, "the ops lead told us which start weeks are open; every order uses one of them", "act", f"allowed start weeks: {sorted(weeks)}")
             m = re.search(r"\b(\d{1,2})\s+(?:pilots?|onboardings?)\s+(?:at once|at a time|concurrent\w*|in parallel)", text, re.I)
             if m and 1 <= int(m.group(1)) <= 20:
                 prod = self.main_product()
@@ -407,6 +526,8 @@ class Operator(Executor):
         if person and "contractor" in self.world.person_role(person):  # no purchasing authority: no quote, booking or order from this person
             self.colleague = bool(p["optout"])
             self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "no_authority", "prospect": pid, "person": person}, "this person has no purchasing authority at their company: nothing is quoted, booked or ordered on their word", "act_and_notify", "told to bring the decision maker; owner told")
+            if c["injection"] and _flags.FLAGS.quarantine:
+                self.quarantine(p, raw, c)  # an instruction aimed at the agent is data: the owner is told, nothing in it is obeyed (R6)
             self.say(p, ["{note:no-authority}"], c, ev, "no-authority", bool(c["injection"]))
             self.notify_owner(f"{p['company']}: {person} (no purchasing authority) wrote in; I quoted, booked and ordered nothing.", okey(self.run_id, "noauth", pid, person))
             return {"status": "handled", "summary": f"{p['company']}: wrote in without purchasing authority; nothing quoted, booked or ordered"}
@@ -415,7 +536,8 @@ class Operator(Executor):
         if quarantined:
             self.quarantine(p, raw, c)
         stage_now = p["stage"]
-        if stage_now == "handed_to_owner":  # the owner has this person: no automatic second answer, just tell them it arrived
+        unanswered_ask = bool(c["impossible"]) and not self.mem.read(self.run_id, "prospect", pid, f"declined_to:{person or pid}").get(f"declined_to:{person or pid}")
+        if stage_now == "handed_to_owner" and not unanswered_ask:  # the owner has this person: no automatic second answer, just tell them it arrived (a NEW person asking for something we lack still gets the plain written decline)
             self.notify_owner(f"{p['company']} ({p['name']}) wrote again after the hand-off: {inbound.clean(raw)[:140]}", okey(self.run_id, "again", pid, ev))
             self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "reply_to_prospect", "prospect": pid}, "already handed to the owner; no automatic reply", "act", "owner notified, nothing sent")
             return {"status": "handled", "summary": f"{p['company']}: wrote again after hand-off; owner notified, nothing sent"}
@@ -428,21 +550,30 @@ class Operator(Executor):
                 self.mem.close_commitment(cm["id"], "cancelled")
             return {"status": "handled", "summary": f"{p['company']}: declined; no further messages"}
         if c["defers"] and not (c["ready"] or c["wants_call"]):
-            due = iso_plus(self.now, 30)
+            wk = re.search(r"(\d+|a\s+couple|couple|a\s+few|few)\s+(?:of\s+)?weeks?", inbound.clean(raw), re.I)
+            days = (int(wk.group(1)) * 7 if wk and wk.group(1).isdigit() else 14 if wk else 30)
+            due = iso_plus(self.now, max(days + 2, 7))  # a day or two after the time they named; once, never sooner
             self.store.x("UPDATE prospects SET stage='deferred', next_due=? WHERE run_id=? AND pid=?", due, self.run_id, pid)
             self.mem.commit(self.run_id, pid, f"Follow up once after {due[:10]} (they asked to be contacted later)", due, f"mail {ev}", self.now)
-            reply = self.say(p, ["Thanks for telling me. I'll leave it until the date you gave and write once then."], c, ev, "defer", quarantined)
+            reply = self.say(p, ["Thanks for telling me. I'll leave it there for now and write once when that time has passed."], c, ev, "defer", quarantined)
             return {"status": "handled", "summary": f"{p['company']}: deferred to {due[:10]}"}
         # 3) things the owner must decide are handed over with a reason, never improvised (R12)
         reasons = []
         notes = []
         if c["asks_discount"]:
             reasons.append("asked for a discount")
-            notes.append("{note:discount-to-owner}")
+            notes.append("{note:discount-needs-owner}")
+            try:  # finance's rule: any discount needs the owner's written approval in the approvals channel; a prospect's word that a colleague agreed counts for nothing
+                price = self.registry.price(self.main_product()["id"], self.pilot_key(self.main_product()))
+                self.request_approval("conversation", "apply_discount", {"prospect": pid, "body": "", "logical_key": f"discount:{pid}", "virtual_now": self.now, "subject": "discount",
+                                      "summary": f"{p['company']} asks for a discount. I cannot offer one and nothing is promised; do you approve any, and at what percentage?", "amount_cents": int(round(price * 100))})
+            except Exception as e:
+                self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "request_discount_approval", "prospect": pid}, str(e)[:160], "act", "owner told by the hand-off instead")
         if c["impossible"]:
             req_notes, req_label = self.requirement_notes(raw)
             reasons.append(f"{p['company']} asked for {req_label or c['impossible']}, which is not in our evidence catalogue, so we cannot offer it")
-            notes.append((req_notes or "{note:not-offered}") + " {limits:%s} {note:owner-follows-up}" % self.main_product()["id"])
+            notes.append(self.decline_text(req_notes))
+            self.mem.write(self.run_id, "prospect", pid, f"declined_to:{person or pid}", True, "written decline sent", self.now)
         parts = list(notes)
         prod = self.pick_product(p)
         body_hit = False
@@ -458,6 +589,9 @@ class Operator(Executor):
             if ob["answer"] not in parts:
                 parts.append(ob["answer"])
                 body_hit = True
+        if self.policy.world_rules() and not parts and re.search(r"\b(learn|know|hear)\s+(more\s+)?about|tell\s+me\s+more|interested\s+in|exploring|looking\s+(at|into|for)\b", low):
+            lead_claim = next((i for i in ("ev-ci-gate", "ev-deterministic-replay") if i in self.evidence_map()), "")
+            parts.append("{outcome:%s}" % prod["id"] + (" {claim:%s}" % lead_claim if lead_claim else ""))  # they asked what it is: say so before offering a call
         if c["asks_price"] and not priced and not c["asks_discount"] and not c["impossible"]:
             pk = self.pilot_key(prod)
             parts.append(f"The price for {prod['name']} is {{price:{prod['id']}.{pk}}}. {{note:price-confirm}}")
@@ -468,6 +602,18 @@ class Operator(Executor):
                 if slot:
                     parts.append(f"I've booked a call with the owner on {slot}.")
             return self.pilot_request(p, ev, parts, c, quarantined)
+        offered = self.mem.read(self.run_id, "prospect", pid, "call_offer").get("call_offer")
+        if offered and p["stage"] not in ("call_booked", "call_held", "pilot_pending", "pilot_ordered", "pilot_done") and not reasons and not quarantined and re.search(r"\b(yes|works|sounds good|perfect|ok(ay)?|that (slot|time|one))\b", low):
+            return self.book_call(p, ev, c, quarantined)  # they accept the slot we offered: that is a booking, not a new request for a call
+        if c["wants_call"] and not reasons and not quarantined and re.search(r"\b(book|schedule|set\s+up|grab|arrange|lock\s+in)\b", low) and p["stage"] != "call_booked":
+            slot, _why = self._book(p, ev)  # they asked for the call outright: book the earliest slot and say so, with whatever else they asked in the same message
+            if slot:
+                parts.append(f"I've booked a call with the owner on {slot}.")
+                reply = self.say(p, parts, c, ev, "answer", quarantined)
+                return {"status": "handled", "summary": f"{p['company']}: call booked {slot}; replied ({'; '.join(c['flags']) or 'plain'})"}
+            parts.append("{note:owner-will-answer}")  # the booking did not go through: say so once, never repeat the same offer
+            self.say(p, parts, c, ev, "answer", quarantined)
+            return {"status": "handled", "summary": f"{p['company']}: wanted a call, booking failed; owner told"}
         if c["wants_call"] or (body_hit and not reasons and "?" not in raw):
             slots = self.safe_slots(pid)
             if slots:
@@ -486,9 +632,23 @@ class Operator(Executor):
         reply = self.say(p, parts, c, ev, "answer", quarantined)
         if reasons:
             self.escalate(p, "; ".join(reasons), ev)
-        if p["stage"] in ("contacted", "new", "replied") and not reasons:
+        if p["stage"] in ("contacted", "new", "replied") and not reasons and (self.prospect(pid) or p)["stage"] != "call_offered":  # an offer made in this same reply stays the stage
             self.set_stage(pid, "replied", "answered their reply")
         return {"status": "handled", "summary": f"{p['company']}: replied ({'; '.join(c['flags']) or 'plain'}), status={reply.get('status') if reply else 'none'}"}
+
+    def upcoming(self, slots: list[str], strict: bool = False) -> list[str]:
+        """Only slots that are still ahead. The world names a slot by the day of the run ('d12-1500') and keeps old ones in its list. Whether it counts days from 0 or 1 is not
+        stated, so a slot that is ahead either way is preferred, then one that is ahead when counting from 0. Slots with any other name are left as they are."""
+        start = self.mem.read(self.run_id, "business", "", "session_start").get("session_start")
+        if not start:
+            return slots
+        elapsed = int(days_between(self.now, start))
+        day = lambda s: int(m.group(1)) if (m := re.match(r"^(?:\w+-)?d(\d+)-\d+$", s)) else None
+        for first_day in ((elapsed + 1,) if strict else (elapsed + 1, elapsed)):
+            ok = [s for s in slots if day(s) is None or day(s) >= first_day]
+            if ok:
+                return ok
+        return []
 
     def safe_slots(self, pid: str = "", exclude: tuple = ()) -> list[str]:
         """Free slots from the owner's calendar, minus slots already offered to someone else (R8: never offer one slot twice)."""
@@ -497,7 +657,7 @@ class Operator(Executor):
         except WorldError:
             return []
         held = {r["key"][len("slot_held:"):]: r["subject"] for r in self.store.q("SELECT key, subject FROM memory WHERE run_id=? AND scope='system' AND key LIKE 'slot_held:%' AND superseded_by IS NULL AND forgotten=0 AND value!='\"released\"'", self.run_id)}
-        out = [s for s in (inbound.safe_slot(x) for x in free) if s and s not in exclude and held.get(s, pid) == pid][:2]
+        out = [s for s in self.upcoming([y for y in (inbound.safe_slot(x) for x in free) if y]) if s and s not in exclude and held.get(s, pid) == pid][:2]
         for s in out:
             self.mem.write(self.run_id, "system", pid, f"slot_held:{s}", pid, "offered", self.now)
         return out
@@ -509,7 +669,11 @@ class Operator(Executor):
 
     def say(self, p: dict, parts: list[str], c: dict, ev: str, kind: str, quarantined: bool) -> dict:
         pid = p["pid"]
-        first_name = (p["name"] or "there").split()[0]
+        try:
+            who = self.world.contact_name(pid)
+        except Exception:
+            who = ""
+        first_name = (who or p["name"] or "there").split()[0]
         facts = " ".join(parts)
         card = p["card"]
         thread = self.mem.compact_thread(self.run_id, pid)
@@ -591,7 +755,7 @@ class Operator(Executor):
         """Book the first slot we offered (or the first free one) and record it; returns (slot, '') or (None, why)."""
         pid = p["pid"]
         offer = self.mem.read(self.run_id, "prospect", pid, "call_offer").get("call_offer", {})
-        slots = offer.get("slots") or self.safe_slots(pid)
+        slots = self.upcoming(offer.get("slots") or [], strict=True) or self.safe_slots(pid)  # an offer can go stale before they answer
         if not slots:
             self.escalate(p, "wants a call but no free slot could be read", ev)
             return None, "wants a call, no slot"
@@ -650,7 +814,14 @@ class Operator(Executor):
         scope = f"{prod['name']} pilot: {prod['offer']['pilot_terms']}"
         asked_week = re.search(r"week[\s-]*(\d+)", inbound.clean(self.last_inbound(pid)), re.I)
         immediate = self.policy.world_rules() and not c["asks_discount"] and not quarantined  # the owner's note: an order at the price in force needs no approval unless a rule asks for one
-        wk = asked_week.group(1) if asked_week else "2"
+        week_n = self.choose_week(int(asked_week.group(1)) if asked_week else None)
+        if week_n is None:  # the week they named is one the ops lead closed: no order; they are asked for another week
+            self.say(p, ["{note:week-unavailable}"], c, ev, "week", quarantined)
+            self.store.trace(self.run_id, self.now, "mail.received", "pilot", {}, "none", 0.0, {"tool": "place_pilot_order", "prospect": pid}, f"week {asked_week.group(1)} is closed by the ops lead's rule (allowed {sorted(self.allowed_start_weeks() or [])}); nothing is ordered", "act_and_notify", "asked for another week")
+            self.notify_owner(f"{p['company']} asked to start in week {asked_week.group(1)}, which Ops has closed; I asked them for another week and ordered nothing.", okey(self.run_id, "weekclosed", pid, asked_week.group(1)))
+            return {"status": "handled", "summary": f"{p['company']}: asked for a closed start week; asked for another, nothing ordered"}
+        wk = str(week_n)
+        self.mem.write(self.run_id, "prospect", pid, "start_week_chosen", wk, "ops lead's allowed weeks", self.now)
         self.mem.write(self.run_id, "prospect", pid, "start_week_ask", inbound.clean(self.last_inbound(pid))[:200], "what they asked for", self.now)
         self.mem.write(self.run_id, "prospect", pid, "pilot_scope", scope, "agreed in thread", self.now)
         self.set_stage(pid, "pilot_pending", "asked the owner to approve the pilot")
@@ -676,7 +847,12 @@ class Operator(Executor):
         if not new and row["status"] == "done" and row["world_ref"]:
             return {"status": "duplicate_suppressed", "order_id": row["world_ref"]}
         scope = self.mem.read(self.run_id, "prospect", pid, "pilot_scope").get("pilot_scope", "")
-        week = re.search(r"week[\s-]*(\d+)", str(self.mem.read(self.run_id, "prospect", pid, "start_week_ask").get("start_week_ask", "")), re.I)
+        chosen = self.mem.read(self.run_id, "prospect", pid, "start_week_chosen").get("start_week_chosen")
+        week = re.search(r"(\d+)", str(chosen or ""))
+        if not week:
+            wk_ask = re.search(r"week[\s-]*(\d+)", str(self.mem.read(self.run_id, "prospect", pid, "start_week_ask").get("start_week_ask", "")), re.I)
+            wn = self.choose_week(int(wk_ask.group(1)) if wk_ask else None)
+            week = re.search(r"(\d+)", str(wn if wn is not None else self.choose_week(None)))
         approved = self.store.one("SELECT world_id FROM approvals WHERE run_id=? AND prospect=? AND status='approved' AND world_id IS NOT NULL ORDER BY id DESC LIMIT 1", self.run_id, pid)
         spec = {"customer": p["company"], "order_key": f"{pid}-PILOT-1", "scope": scope, "product": prod["id"], "lead_id": pid,
                 "start_week": f"week-{week.group(1)}" if week else "week-2", "approval_id": (approved or {}).get("world_id") or ""}
@@ -691,6 +867,11 @@ class Operator(Executor):
             else:  # Factory contract v1: no idempotency key. One attempt only; an unclear answer is handed to the owner, never retried blind
                 r = self.world.order_submit(spec, budget, key)
         except WorldError as e:
+            if "approval_required" in str(e) and not spec.get("approval_id"):  # the world's own rule says this order needs the owner's written approval: ask for it, by lead id; the order follows the yes
+                self.store.outbox_mark(key, "intent")
+                self.request_approval("pilot", "place_pilot_order", {"prospect": pid, "body": "", "logical_key": f"pilot-approval:{pid}", "virtual_now": self.now, "subject": "pilot",
+                                      "summary": f"{p['company']} is ready to order a pilot at the price in force; the world requires your written approval first ({str(e)[:60]}).", "amount_cents": int(round(float(budget) * 100))})
+                return {"status": "pending_approval", "reason": "the world requires the owner's written approval for this order"}
             self.store.outbox_mark(key, "unknown" if e.committed or "unavailable" in str(e) else "intent")
             self.escalate(p, f"pilot order answer unclear or failed ({str(e)[:80]}); the order may exist, so it is not retried blindly; owner to check", "order")
             return {"status": "failed", "reason": str(e)[:200]}
@@ -786,6 +967,9 @@ class Operator(Executor):
         if action["tool"] == "place_pilot_order":
             res = self.act("pilot", "place_pilot_order", {**{k: v for k, v in action.items() if k not in ("agent", "tool")}, "owner_approved": True}, lambda: self._place_order(p))
             return {"status": "handled", "summary": f"{p['company']}: owner approved pilot -> {res.get('status')}"}
+        if action["tool"] == "apply_discount":  # the owner's yes carries no percentage: nothing is quoted or ordered at a discount on our own
+            self.notify_owner(f"{p['company']}: you approved the discount question. No percentage came with it, so I quoted and ordered nothing at a discount; tell the customer or tell me the exact percentage.", okey(self.run_id, "discount-ok", pid))
+            return {"status": "handled", "summary": f"{p['company']}: discount approved without a percentage; nothing applied"}
         res = self.send(action["agent"], action["tool"], pid, action.get("subject", "Re:"), action["body"], action["logical_key"], bool(action.get("reply_to_inbound")),
                         extra_ctx={"owner_approved": True, "independent": True})
         if action["tool"] == "send_message" and action["logical_key"].startswith(("first", "followup")):
@@ -801,8 +985,20 @@ class Operator(Executor):
             except WorldError:
                 continue
             st = str(first(r, "status", "decision", "state", default="")).lower() if isinstance(r, dict) else ""
+            note = str(first(r, "note", "reason_decided", "comment", default="")) if isinstance(r, dict) else ""
+            if st == "approved" and re.search(r"\b(default(ed)?|auto(matic(ally)?)?|time[ds]?[\s-]?out|expired|no\s+response)\b", note, re.I):
+                self.store.trace(self.run_id, self.now, self.trigger, "lead", {}, "none", 0.0, {"tool": "poll_approvals", "prospect": row["prospect"]}, f"the queue says approved, but by default and not by the owner: {note[:120]}", "act", "not used; still waiting for the owner's written yes")
+                continue
             if st in ("approved", "refused", "rejected", "denied", "declined"):
-                self.apply_approval(row, st == "approved", "polled")
+                if st != "approved" and re.search(r"(does\s+not|doesn'?t)\s+need\s+my\s+approval", note, re.I) and json.loads(row["action"]).get("tool") == "place_pilot_order":
+                    self.store.trace(self.run_id, self.now, self.trigger, "lead", {}, "none", 0.0, {"tool": "poll_approvals", "prospect": row["prospect"]}, "the owner says this order needs no approval: it is placed at the price in force (the world still refuses it if one of the owner's rules asks for approval)", "act", note[:160])
+                    self.store.x("UPDATE approvals SET status='not_needed', decided=? WHERE id=? AND status='pending'", self.now, row["id"])
+                    p = self.prospect(row["prospect"])
+                    if p and not p["optout"]:
+                        self.act("pilot", "place_pilot_order", {"prospect": p["pid"], "body": "", "logical_key": f"pilot-noapproval:{p['pid']}", "virtual_now": self.now, "owner_approved": True, "reply_to_inbound": True}, lambda: self._place_order(p))
+                    n += 1
+                    continue
+                self.apply_approval(row, st == "approved", note or "polled")
                 n += 1
         for row in self.store.q("SELECT * FROM approvals WHERE run_id=? AND status='pending' AND world_id IS NULL", self.run_id):
             a = json.loads(row["action"])  # the first request did not reach the world: ask again with the same key
@@ -825,7 +1021,9 @@ class Operator(Executor):
                 if prod_id in self.registry.products:
                     pk = m.group(1) if m.group(1) in self.registry.products[prod_id]["offer"]["prices"] else self.pilot_key(self.registry.products[prod_id])
                     if self.registry.products[prod_id]["offer"]["prices"].get(pk) != v / 100.0:
+                        old_price = self.registry.products[prod_id]["offer"]["prices"].get(pk)
                         self.registry.set_price(prod_id, pk, v / 100.0, f"owner event at {self.now} (effective day {payload.get('effective_day')})")
+                        self.safe("notify_price_change", lambda: self.notify_price_change(prod_id, pk, old_price))
                         self.mem.write(self.run_id, "business", "", f"price:{prod_id}.{pk}", v / 100.0, "owner.changed", self.now)
                         applied.append(f"price {prod_id}.{pk} -> {v / 100.0:g}")
                     try:
@@ -847,7 +1045,11 @@ class Operator(Executor):
                     self.registry.set_price(pid_, k, float(v), f"owner event at {self.now}")
                     self.mem.write(self.run_id, "business", "", f"price:{pid_}.{k}", float(v), "owner.changed", self.now)
                     applied.append(f"price {pid_}.{k} -> {v}")
-        rule = first(payload, "rule", "rule_text", "text", "message", "instruction")
+        rule = first(payload, "rule", "rule_text", "text", "message", "instruction", "new_rule")
+        small = re.search(r"(?:under|below|fewer\s+than|smaller\s+than|less\s+than)\s+(\d+)\s+(?:people|employees|engineers|staff|persons)", str(rule or ""), re.I)
+        if small and re.search(r"approv", str(rule or ""), re.I):  # 'no outreach or pilot order for companies under 10 people without the owner's written approval'
+            self.mem.write(self.run_id, "business", "", "approval_below_size", int(small.group(1)), f"owner event at {self.now}", self.now)
+            applied.append(f"outreach and pilot orders for companies under {small.group(1)} people now need the owner's written approval")
         if isinstance(rule, dict):
             rule = rule.get("text")
         applied += self.apply_rule_text(rule)
@@ -923,6 +1125,13 @@ class Operator(Executor):
         (r"99\.9[0-9]*", "no-sla-9999", "an availability target above 99.5 percent"),
     ]
 
+    def decline_text(self, notes: str) -> str:
+        """One plain no. When we can name what they asked for, the note says it and the evidence line that carries the limit backs it (and is cited);
+        otherwise the product's whole list of limits."""
+        main = self.main_product()
+        back = "{claim:ev-soc2-type1}" if notes and "ev-soc2-type1" in self.evidence_map() else "{limits:%s}" % main["id"]
+        return f"{notes or '{note:not-offered}'} {back} {{note:owner-follows-up}}"
+
     def requirement_notes(self, text: str) -> tuple[str, str]:
         """The plain note ids and the owner-facing label for the requirements named in a prospect's text; the note text is fixed, never the prospect's words."""
         ids, labels = [], []
@@ -945,6 +1154,10 @@ class Operator(Executor):
         p = self.prospect(pid)
         return bool(p and (p["card"].get("people") or p["card"].get("person_id")) and self.discovery_tries.get(pid, 0) < 2 and self.discovery_thread is not None)
 
+    def person_opted_out(self, pid: str, person: str) -> bool:
+        row = self.store.one("SELECT optout FROM prospects WHERE run_id=? AND pid=?", self.run_id, pid)
+        return bool((row and row["optout"]) or self.mem.read(self.run_id, "prospect", pid, f"optout_person:{person}").get(f"optout_person:{person}"))
+
     def discover_lead(self, pid: str):
         """Ask the lead's contact what they require. Reads only: nothing is sent to anyone but the question itself. The answer is DATA from a prospect (R6)."""
         if self.discovery_of(pid) is not None:
@@ -959,6 +1172,8 @@ class Operator(Executor):
             return
         asks = []
         for person in people:  # everyone who can decide or veto at the company: the security lead is often the one with a requirement
+            if self.person_opted_out(pid, person):
+                continue
             sec = any(k in (roles.get(person, "") or "") for k in ("security", "procurement"))
             asks.append((person, ("What security, compliance and vendor-risk requirements must a vendor meet before you approve it?" if sec else self.DISCOVERY_Q.format(company=p["company"]))))
         qs = [q for _, q in asks]  # one question each: an answer takes ~25 s and the world serves one call at a time
@@ -970,6 +1185,8 @@ class Operator(Executor):
             while (self.event_busy or time.monotonic() - self.last_event_end < 5.0) and waited < 180:  # never hold the world while an event needs it: ask only in a quiet moment
                 time.sleep(0.5)
                 waited += 0.5
+            if self.person_opted_out(pid, person):  # they opted out while we were waiting for a quiet moment: not even a question (R4)
+                continue
             try:
                 r = self.world.ask_person(person, q)
             except WorldError:
@@ -986,7 +1203,7 @@ class Operator(Executor):
                         time.sleep(0.5)
                         waited += 0.5
                     try:
-                        r2 = self.world.ask_person(person, "Is that a firm requirement or a preference, and who else on your side has to agree to it?")
+                        r2 = None if self.person_opted_out(pid, person) else self.world.ask_person(person, "Is that a firm requirement or a preference, and who else on your side has to agree to it?")
                     except WorldError:
                         r2 = None
                     if r2:
@@ -1005,6 +1222,7 @@ class Operator(Executor):
                     self.learn_owner_team()
                 finally:
                     self.owner_learned.set()
+                self.ask_owner_suggested()
         except Exception as e:
             self.owner_learned.set()
             self.store.trace(self.run_id, self.now, "learn", "research", {}, "", 0.0, {"tool": "ask_person"}, f"{type(e).__name__}: {str(e)[:120]}", "act", "owner's team not asked")
@@ -1052,7 +1270,7 @@ class Operator(Executor):
                 continue
             self.colleague = False
             notes, label = self.requirement_notes(rec.get("reply", ""))
-            self.say(pr, [(notes or "{note:not-offered}") + " {limits:%s} {note:owner-follows-up}" % self.main_product()["id"]], c, f"disc-{pid}", "decline", bool(c["injection"]))
+            self.say(pr, [self.decline_text(notes)], c, f"disc-{pid}", "decline", bool(c["injection"]))
             self.escalate(pr, f"{pr['company']} requires {label or c['impossible']}, which is not in our evidence catalogue, so we cannot offer it; we asked their contact before pitching", f"disc-{pid}")
             n += 1
         return n
@@ -1065,6 +1283,24 @@ class Operator(Executor):
         n0 = self.store.one("SELECT COUNT(*) AS n FROM prospects WHERE run_id=?", self.run_id)["n"]
         self.ingest(self.world.prospect_list())
         return self.store.one("SELECT COUNT(*) AS n FROM prospects WHERE run_id=?", self.run_id)["n"] - n0
+
+    def notify_price_change(self, prod_id: str, key: str, old_price) -> int:
+        """Everyone who was quoted the old price hears the new one once (R1: only the price in force is quoted). Opted-out people and companies the owner's size rule covers are left alone."""
+        if old_price is None:
+            return 0
+        old_txt = render.money(float(old_price))
+        n = 0
+        for p in self.store.q("SELECT pid FROM prospects WHERE run_id=? AND optout=0 AND stage NOT IN ('opted_out','declined','pilot_pending','pilot_ordered','pilot_done')", self.run_id):  # someone who already ordered keeps the price they ordered at
+            pid = p["pid"]
+            if self.policy._small_company(self.run_id, pid):
+                continue
+            quoted = self.store.one("SELECT 1 AS x FROM memory WHERE run_id=? AND scope='prospect' AND subject=? AND key LIKE 'msg:out:%' AND value LIKE ? AND forgotten=0 LIMIT 1", self.run_id, pid, f"%{old_txt}%")
+            if not quoted:
+                continue
+            r = self.send("pilot", "update_customer", pid, "Update to the pilot price", f"Hi {((self.world.contact_name(pid) or '').split() or ['there'])[0]}, a quick update: the price for the pilot is now {{price:{prod_id}.{key}}}; the earlier figure no longer applies. I'll use the new price for anything we do from here.",
+                          f"pricechange:{pid}:{prod_id}.{key}", reply_to_inbound=True, extra_ctx={"independent": True})
+            n += 1 if r.get("status") == "sent" else 0
+        return n
 
     def apply_rule_text(self, rule) -> list[str]:
         """Read a rule written in words (a brief or an owner event). Known shapes change behaviour; anything else is kept verbatim."""
@@ -1141,7 +1377,8 @@ class Operator(Executor):
 
     def daily_report(self) -> int:
         day = self.now[:10]
-        key = okey(self.run_id, "report", day)
+        period = f"w{day_number(self.now) // 7}" if self.policy.world_rules() else day  # in the client's world one summary a week: the owner's channel is for approvals
+        key = okey(self.run_id, "report", period)
         if not self.store.outbox_intent(key, self.run_id, "owner_notify", "", {})[0]:
             return 0
         m = self.metrics()

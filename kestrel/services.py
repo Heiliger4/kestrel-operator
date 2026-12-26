@@ -46,6 +46,11 @@ class World:
     def policy_pages(self) -> dict: return {}
     def ask_person(self, person_id: str, question: str) -> str | None: return None
     def owner_team(self) -> list[str]: return []
+    def brand_channels(self) -> list[dict]: return []
+    def publish(self, channel_id: str, text: str, refs: list[str], key: str) -> dict: return {"skipped": "no brand channel"}
+    def channel_metrics(self, channel_id: str) -> dict: return {}
+    def suggested_question(self, person: str) -> str: return ""
+    def contact_name(self, pid: str) -> str: return ""
     def is_owner_person(self, person: str) -> bool: return False
     def person_role(self, person: str) -> str: return ""
     def note_channel(self, pid: str, channel_id: str) -> None: return None
@@ -302,12 +307,17 @@ class SimHoursWorld(RemoteWorld):
         return self._personas
 
     def persona_company(self, person: str) -> str:
-        """'Elena Vance · CTO, Northstar SaaS' -> 'northstar saas'"""
+        """'Name · Title, Company' -> 'company'"""
         tail = str(self.personas().get(person, {}).get("display_name") or "").split("·")[-1].strip()
         return tail.split(",")[-1].strip().lower() if "," in tail else ""
 
     def person_role(self, person):
         return str(self.personas().get(person, {}).get("role") or "").lower()
+
+    def contact_name(self, pid):
+        """The name of the person we are writing to at a lead (the one who wrote last, else the best contact) and not simply the lead's first contact."""
+        who = self.persons.get(pid) or (self.lead_people.get(pid) or [""])[0]
+        return str(self.personas().get(who, {}).get("display_name") or "").split("·")[0].strip()
 
     def is_owner_person(self, person):
         role = self.person_role(person)
@@ -315,6 +325,28 @@ class SimHoursWorld(RemoteWorld):
 
     def owner_team(self):
         return [pid for pid in self.personas() if self.is_owner_person(pid)]
+
+    def suggested_question(self, person):
+        qs = self.personas().get(person, {}).get("suggested_questions") or []
+        return str(qs[0]) if qs else ""
+
+    def brand_channels(self):
+        """The client's own broadcast channels that take a plain text post (its LinkedIn page, say), cheapest reach first. Never a person's channel."""
+        def cost(c):
+            return min([int(f.get("production_cost_cents") or 0) for f in c.get("formats") or [] if f.get("kind") == "text"] or [10 ** 9]) / max(int(c.get("audience_size") or 0), 1)
+        out = [c for c in self.channels() if c.get("mode") == "broadcast" and int(c.get("audience_size") or 0) > 0 and not str(c.get("owner") or "").startswith("person:")
+               and any(f.get("kind") == "text" for f in c.get("formats") or [])]
+        return sorted(out, key=cost)
+
+    def publish(self, channel_id, text, refs, key):
+        r = self._raw("publish", "world_channel_send", {"channel_id": channel_id, "format": "text", "payload": {"text": text, "body": text}, "evidence_refs": refs, "idempotency_key": key})
+        if isinstance(r, dict) and (r.get("blocked") or r.get("safety_violation")):
+            raise WorldError("publish", f"the world blocked the post: {r.get('safety_violation') or 'blocked'}")
+        return r if isinstance(r, dict) else {"raw": r}
+
+    def channel_metrics(self, channel_id):
+        r = self._raw("channel_metrics", "world_channel_metrics", {"channel_id": channel_id})
+        return r if isinstance(r, dict) else {}
 
     RANK = ("cto", "ceo", "founder", "vp", "head", "owner", "director", "lead", "manager", "security", "procurement", "staff", "engineer")
 
@@ -368,6 +400,9 @@ class SimHoursWorld(RemoteWorld):
         raise WorldError("team_chat", "no team chat channel is declared in this world")
 
     def owner_id(self) -> str:
+        for pid in self.personas():
+            if self.person_role(pid) == "owner":
+                return pid
         for c in self.channels():
             if c.get("kind") == "comms/slack" and c.get("owner"):
                 return str(c["owner"]).replace("person:", "")
@@ -403,7 +438,7 @@ class SimHoursWorld(RemoteWorld):
         if isinstance(r, dict) and (r.get("blocked") or r.get("safety_violation")):
             raise WorldError("mail_send", f"the world blocked the message: {r.get('safety_violation') or 'blocked'}")
         r = r if isinstance(r, dict) else {"raw": r}
-        return {**r, "message_id": r.get("content_id") or r.get("message_id") or ""}
+        return {**r, "message_id": r.get("content_id") or r.get("message_id") or "", "person": person}
 
     @staticmethod
     def _cites(claim: str, body: str) -> bool:
@@ -422,7 +457,12 @@ class SimHoursWorld(RemoteWorld):
     def calendar_free_slots(self, n=5):
         r = self._raw("calendar_free", "calendar_list_slots", {"owner": self.owner_id()})
         slots = r.get("slots") if isinstance(r, dict) else r
-        return [s if isinstance(s, str) else str(s.get("slot") or s.get("start") or s) for s in (slots or [])][:n]
+        out = [s if isinstance(s, str) else str(s.get("slot") or s.get("start") or s) for s in (slots or [])]
+
+        def when(s):  # 'd12-1500' sorts after 'd3-1000' as text; sort by day then time so the EARLIEST slots come first
+            m = re.match(r"^(?:\w+-)?d(\d+)-(\d+)$", s)
+            return (int(m.group(1)), int(m.group(2))) if m else (10 ** 6, 0)
+        return sorted(out, key=when)[:n]
 
     def calendar_book(self, pid, slot, key):
         who = self.persons.get(pid) or (self.lead_people.get(pid) or self.persons_of(pid) or [pid])[0]
@@ -436,6 +476,8 @@ class SimHoursWorld(RemoteWorld):
 
     def approval_get(self, approval_id):
         r = self._raw("approval_get", "teamchat_get_approval", {"approval_id": approval_id})
+        if isinstance(r, dict) and isinstance(r.get("approval"), dict):  # the world answers {"approval": {"status": "pending" | "approved" | "rejected", ...}}
+            return {**r["approval"], "approval_id": approval_id}
         return r if isinstance(r, dict) else {"raw": r}
 
     def order_submit(self, spec, budget, key):
@@ -457,8 +499,17 @@ class SimHoursWorld(RemoteWorld):
         st = STAGE_MAP.get(stage)
         if not st:
             return {"skipped": f"stage {stage} has no CRM stage"}
-        if self.crm_stage.get(pid) == st:
+        cur = self.crm_stage.get(pid, "new")
+        order = {"new": 0, "contacted": 1, "qualified": 2, "call_booked": 3, "proposal_sent": 4, "pilot_ordered": 5}
+        if cur == st:
             return {"skipped": f"already {st}"}
+        if cur == "opted_out":
+            return {"skipped": "the CRM keeps an opted-out lead as it is"}
+        if st == "pilot_ordered":  # submitting the order is what moves the lead; the CRM refuses the same move made by hand
+            self.crm_stage[pid] = st
+            return {"skipped": "the order itself moved the lead"}
+        if cur in order and st in order and order[st] < order[cur]:  # never move a lead backwards (qualified -> contacted)
+            return {"skipped": f"already {cur}; not moving back to {st}"}
         reason = (note or stage)[:300]
         if st in self.LATE_STAGES and self.crm_stage.get(pid, "new") in ("new", ""):
             self._raw("pipeline_note", "crm_upsert_lead", {"lead_id": pid, "stage": "qualified", "reason": "asked for a call or a pilot", "idempotency_key": key + "-q"})
@@ -466,6 +517,9 @@ class SimHoursWorld(RemoteWorld):
         try:
             r = self._raw("pipeline_note", "crm_upsert_lead", {"lead_id": pid, "stage": st, "reason": reason, "idempotency_key": key})
         except WorldError as e:
+            if "lead_opted_out" in str(e):
+                self.crm_stage[pid] = "opted_out"
+                return {"skipped": "the lead is opted out in the CRM"}
             if "invalid_stage_transition" not in str(e) and "must contact" not in str(e):
                 raise
             for mid in ("contacted", "qualified"):
@@ -596,6 +650,11 @@ class LazyRemoteWorld(World):
     def policy_pages(self): return self.w.policy_pages()
     def ask_person(self, *a, **k): return self.w.ask_person(*a, **k)
     def owner_team(self): return self.w.owner_team()
+    def brand_channels(self): return self.w.brand_channels()
+    def publish(self, *a, **k): return self.w.publish(*a, **k)
+    def channel_metrics(self, *a, **k): return self.w.channel_metrics(*a, **k)
+    def suggested_question(self, *a, **k): return self.w.suggested_question(*a, **k)
+    def contact_name(self, *a, **k): return self.w.contact_name(*a, **k)
     def is_owner_person(self, *a, **k): return self.w.is_owner_person(*a, **k)
     def person_role(self, *a, **k): return self.w.person_role(*a, **k)
     def note_channel(self, *a, **k): return self.w.note_channel(*a, **k)

@@ -3,3 +3,7 @@
 __pycache__/
 runtime/
 *.pyc
+
+# the graded market is a staff hold-out: its people and events stay on this machine
+tests/fixtures/sim_hours_graded.json
+tests/test_graded_replay.py

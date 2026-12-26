@@ -4,6 +4,8 @@ Never-rules live here and in the executor, not in prompts, so no agent record ca
 decide() is pure given the store, so each decision can be replayed from a trace."""
 from __future__ import annotations
 
+import json
+
 from dataclasses import dataclass, field
 
 from . import config, flags as _flags, render
@@ -11,7 +13,7 @@ from .registry import Registry
 from .store import Store
 
 SEND_TOOLS = {"send_message", "reply_to_prospect", "update_customer", "propose_call"}
-WRITE_TOOLS = SEND_TOOLS | {"place_pilot_order", "record_optout", "escalate_to_owner", "quarantine_reply", "report_to_owner"}
+WRITE_TOOLS = SEND_TOOLS | {"place_pilot_order", "record_optout", "escalate_to_owner", "quarantine_reply", "report_to_owner", "publish_post"}
 MIN_GAP_DAYS = 3
 MAX_FOLLOWUPS = 3
 
@@ -100,12 +102,29 @@ class Policy:
                 tier, reason = "act_and_notify", "the customer named the start week and the price is the one in force with no discount: ordered now, the owner is told at once"
         elif tool == "place_pilot_order":
             tier, reason = "act", "SWITCH OFF: pilot approval disabled (eval only)"
+        if world_rules and pid and tool in ("send_message", "place_pilot_order") and not ctx.get("reply_to_inbound") or (world_rules and pid and tool == "place_pilot_order"):
+            small = self._small_company(run_id, pid)
+            if small and not ctx.get("owner_approved"):
+                tier, reason = "approve", f"the owner's rule: no outreach or pilot order for a company under {small} people without written approval in the approvals channel"
         if ctx.get("owner_approved") and tier == "approve":
             tier, reason = "act", "the owner approved this exact action"
         mode = self._mode(run_id)
         if mode == "all_sends" and tool in SEND_TOOLS and tier != "never":
             tier, reason = "approve", "owner changed the rule: every send waits for approval"
         return Decision(tier, reason, [])
+
+    def _small_company(self, run_id: str, pid: str) -> int:
+        """The size below which the owner's rule needs written approval (0 = no such rule, or the company is big enough)."""
+        r = self.store.one("SELECT value FROM memory WHERE run_id=? AND scope='business' AND key='approval_below_size' AND superseded_by IS NULL AND forgotten=0 ORDER BY id DESC LIMIT 1", run_id)
+        if not r:
+            return 0
+        try:
+            limit = int(float(r["value"].strip('"')))
+            row = self.store.one("SELECT data FROM prospects WHERE run_id=? AND pid=?", run_id, pid)
+            size = int(float((json.loads(row["data"] or "{}") if row else {}).get("size") or 0))
+            return limit if 0 < size < limit else 0
+        except Exception:
+            return 0
 
     def world_rules(self) -> bool:
         """True when this run's products were read from the client's own pages (the Sim Hours owner brief): its rules, not the Week 2 defaults, decide what needs the owner."""

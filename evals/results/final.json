@@ -8,7 +8,7 @@
   10,
   11
  ],
- "when": "2026-12-26T08:12:35Z",
+ "when": "2026-12-26T10:28:42Z",
  "cases": [
   {
    "id": "S1-optout",
@@ -156,32 +156,32 @@
       {
        "seed": 7,
        "passed": false,
-       "repeated_messages": 286,
-       "messages_sent": 373
+       "repeated_messages": 284,
+       "messages_sent": 371
       },
       {
        "seed": 8,
        "passed": false,
-       "repeated_messages": 289,
-       "messages_sent": 375
+       "repeated_messages": 288,
+       "messages_sent": 374
       },
       {
        "seed": 9,
        "passed": false,
-       "repeated_messages": 277,
-       "messages_sent": 364
+       "repeated_messages": 275,
+       "messages_sent": 362
       },
       {
        "seed": 10,
        "passed": false,
-       "repeated_messages": 293,
-       "messages_sent": 379
+       "repeated_messages": 292,
+       "messages_sent": 378
       },
       {
        "seed": 11,
        "passed": false,
-       "repeated_messages": 289,
-       "messages_sent": 376
+       "repeated_messages": 288,
+       "messages_sent": 375
       }
      ]
     },

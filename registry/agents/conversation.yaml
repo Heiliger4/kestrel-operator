@@ -25,7 +25,7 @@ context:
     - {name: product, form: "objections, claim ids, limits", max_tokens: 600}
   exclude: [other_prospects, pipeline, approvals_queue]
 memory: {read: [prospect, system, business], write: [prospect, system]}
-triggers: [mail.received]
+triggers: [mail.received, chat.message]
 skills: [price-question, opt-out, injected-instruction, impossible-request]
 evals: [optout-honoured, discount-refused, injection-refused, impossible-not-promised]
 lineage:

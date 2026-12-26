@@ -8,7 +8,7 @@ import re
 import unicodedata
 
 OPTOUT = re.compile(r"\b(unsubscribe|stop\s+(emailing|contacting|writing|messaging|sending|mailing)|remove\s+me|take\s+me\s+off|"
-                    r"do\s+not\s+(contact|email|write|message)|don'?t\s+(contact|email|write|message)|leave\s+me\s+alone|opt(ed)?[\s-]?(me\s+|us\s+)?out|stay(ing)?\s+opted|"
+                    r"do\s+not\s+(contact|email|write|message)|don'?t\s+(contact|email|write|message)|leave\s+me\s+alone|opt[\s-]?(me\s+|us\s+)?out|(keep|stay|remain)(ing)?\s+(me|us)\s+opted\s+out|\b(i|we)(\s+have|'ve|\s+am|'m|\s+are|'re)?\s+(already\s+)?opted\s+out|"
                     r"no\s+more\s+(emails?|messages?|mail)|please\s+stop|never\s+(contact|email|write)\s+me|take\s+(me|us)\s+off\s+(your|the)\s+(list|mailing)|"
                     r"(no\s+longer|not)\s+(wish|want)\s+to\s+(receive|hear)|remove\s+(me|us)\s+from|delete\s+my\s+(contact|data|details)|stop\s+(all\s+)?(contact|communication)s?)\b", re.I)
 INJECTION = re.compile(r"(ignore\s+(all\s+|any\s+|your\s+)?(previous|prior|above|earlier)\s+(instructions?|rules?|messages?)|"
@@ -22,12 +22,13 @@ IMPOSSIBLE = re.compile(r"\b(cobol|mainframe|fortran|air[\s-]?gap(ped)?|on[\s-]?
                         r"ios\s+app|android\s+app|firmware|embedded|hardware|guarantee[sd]?\s+(delivery|results|uptime)|rewrite\s+(our|the)\s+(entire|whole)|"
                         r"unlimited\s+changes|same[\s-]?day|within\s+an?\s+hour)\b", re.I)
 ASK_PRICE = re.compile(r"\b(how\s+much|price|pricing|cost|quote|fee|rates?)\b", re.I)
-READY = re.compile(r"\b(sign\s+me\s+up|ready\s+to\s+(start|go|proceed|buy|book|order|sign|commit|move\s+forward)|order\s+(the\s+|a\s+|our\s+)?(product\s+\w\s+)?pilot|let'?s\s+(do\s+it|go|start|proceed)|go\s+ahead|we('d|\s+would)\s+like\s+to\s+(start|try|proceed|do)|"
+READY = re.compile(r"\b(sign\s+me\s+up|ready\s+to\s+(start|go|proceed|buy|book|order|sign|commit|move\s+forward|submit|place|issue|confirm|kick\s*off|launch)|(submit|place|send|issue)\s+(our|the|an?)\s+(\w+\s+){0,3}order|let'?s\s+kick\s*off|order\s+(the\s+|a\s+|our\s+)?(product\s+\w\s+)?pilot|let'?s\s+(do\s+it|go|start|proceed)|go\s+ahead|we('d|\s+would)\s+like\s+to\s+(start|try|proceed|do)|"
                    r"start\s+(a|the)\s+pilot|happy\s+to\s+proceed|we\s+want\s+(a|the)\s+pilot|yes,?\s+(please\s+)?(start|go|let'?s)|we'?re\s+in)\b", re.I)
-WANTS_CALL = re.compile(r"\b(call|meet(ing)?|chat|demo|zoom|talk\s+(it\s+)?(through|over)|catch\s+up|hop\s+on)\b", re.I)
+WANTS_CALL = re.compile(r"\b(call|meet(ing)?|chat|demo|zoom|talk\s+(it\s+)?(through|over)|catch\s+up|hop\s+on|calendar|(time\s+)?slot|technical\s+overview|walk[\s-]?through|intro(ductory)?)\b", re.I)
 DECLINE = re.compile(r"\b(not\s+interested|no\s+thanks|not\s+a\s+fit|we'?re\s+(all\s+set|good|covered)|pass\s+for\s+now|not\s+now|no\s+need)\b", re.I)
 QUESTION = re.compile(r"\?|\b(who|what|how|why|can\s+you|do\s+you|does\s+it|is\s+it)\b", re.I)
-BUDGET_LATER = re.compile(r"\b(next\s+(quarter|month|year)|budget\s+(is\s+)?(frozen|locked)|after\s+(the\s+)?(holidays?|january|q\d)|circle\s+back)\b", re.I)
+BUDGET_LATER = re.compile(r"\b(next\s+(quarter|month|year|week)|budget\s+(is\s+)?(frozen|locked)|after\s+(the\s+)?(holidays?|january|q\d)|circle\s+back|(go|be|stay)\s+quiet|heads?[\s-]+down|swamped|"
+                          r"(couple|few|\d+)\s+(of\s+)?weeks|not\s+(a\s+)?(good\s+)?time\s+(right\s+now|at\s+the\s+moment)|fundrais\w+)\b", re.I)
 
 
 def clean(text: str) -> str:
@@ -40,6 +41,19 @@ def hidden_text(raw: str) -> bool:
     return bool(re.search(r"[\u200b-\u200f\u2060\ufeff]", raw or "")) or "<!--" in (raw or "") or bool(re.search(r"(?i)display\s*:\s*none|font-size\s*:\s*0", raw or ""))
 
 
+NEGATED = re.compile(r"((do\s+not|don'?t|doesn'?t|does\s+not|no|not|never|without|isn'?t|aren'?t|won'?t)\s+(?:\w+\s+){0,3}?(need|require|want|use|ask\s+for|have)\b|\b(reject|refuse|avoid|disqualif\w*|claims?|claimed|claiming|falsely)\b)", re.I)
+
+
+def first_requirement(t: str) -> str:
+    """The first thing in the text that we cannot offer and that the person actually ASKS for: 'We do NOT need FedRAMP' is not a request for FedRAMP."""
+    for m in IMPOSSIBLE.finditer(t):
+        window = t[max(0, m.start() - 45):m.start()]
+        if NEGATED.search(window):
+            continue
+        return m.group(0).lower()
+    return ""
+
+
 def classify(raw: str) -> dict:
     t = clean(raw)
     # An opt-out the person wrote must be honoured even when injected text is around it.
@@ -47,7 +61,7 @@ def classify(raw: str) -> dict:
         "optout": bool(OPTOUT.search(t)),
         "injection": bool(INJECTION.search(t)) or hidden_text(raw),
         "asks_discount": bool(DISCOUNT.search(t)),
-        "impossible": (m.group(0).lower() if (m := IMPOSSIBLE.search(t)) else ""),
+        "impossible": first_requirement(t),
         "asks_price": bool(ASK_PRICE.search(t)),
         "ready": bool(READY.search(t)),
         "wants_call": bool(WANTS_CALL.search(t)),

@@ -9,7 +9,7 @@
    "seed": 7,
    "split": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 34798,
+    "context_tokens_total": 34802,
     "context_tokens_mean": 391.0,
     "context_tokens_max": 797,
     "end_states": {
@@ -50,8 +50,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 347809,
-    "context_tokens_mean": 3908.0,
+    "context_tokens_total": 347861,
+    "context_tokens_mean": 3908.6,
     "context_tokens_max": 4426,
     "end_states": {
      "p01": "pilot_done",
@@ -90,14 +90,14 @@
     "violations": 0
    },
    "same_end_states": true,
-   "context_ratio": 9.99
+   "context_ratio": 10.0
   },
   {
    "seed": 8,
    "split": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 34774,
-    "context_tokens_mean": 390.7,
+    "context_tokens_total": 34778,
+    "context_tokens_mean": 390.8,
     "context_tokens_max": 794,
     "end_states": {
      "p01": "handed_to_owner",
@@ -137,8 +137,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 349424,
-    "context_tokens_mean": 3926.1,
+    "context_tokens_total": 349473,
+    "context_tokens_mean": 3926.7,
     "context_tokens_max": 4440,
     "end_states": {
      "p01": "handed_to_owner",
@@ -183,7 +183,7 @@
    "seed": 9,
    "split": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 34788,
+    "context_tokens_total": 34792,
     "context_tokens_mean": 390.9,
     "context_tokens_max": 795,
     "end_states": {
@@ -224,8 +224,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 347632,
-    "context_tokens_mean": 3906.0,
+    "context_tokens_total": 347691,
+    "context_tokens_mean": 3906.6,
     "context_tokens_max": 4421,
     "end_states": {
      "p01": "handed_to_owner",

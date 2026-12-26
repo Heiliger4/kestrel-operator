@@ -90,6 +90,9 @@ def objections(product_id: str, claims: set[str], prices: dict) -> list[dict]:
         cid = "ev-" + suffix
         if cid in claims:
             obs.append({"match": words, "answer": "{claim:%s}" % cid})
+    ask = [f"{{claim:{c}}}" for c in ("ev-ci-gate", "ev-audit-log", "ev-soc2-type1") if c in claims]
+    if ask:  # 'send me your security / CI evidence': answer with the evidence we hold, each from its own file
+        obs.append({"match": ["evidence", "security", "due diligence", "compliance", "proof", "audit"], "answer": " ".join(ask)})
     if prices:
         key = "pilot" if "pilot" in prices else next(iter(prices))
         obs.append({"match": ["how much", "price", "pricing", "cost", "quote"], "answer": "The price is {price:%s.%s}. {note:price-confirm}" % (product_id, key)})

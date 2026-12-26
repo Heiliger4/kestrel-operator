@@ -20,7 +20,7 @@ All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_w
 ## Messages and approvals
 
 - Messages sent: 87 (max 9 to one person, replies included).
-- Actions by tier in the traces (`traces/base.jsonl`): act 361, act_and_notify 60, approve (waited for the owner) 91, never (refused) 0.
+- Actions by tier in the traces (`traces/base.jsonl`): act 356, act_and_notify 65, approve (waited for the owner) 86, never (refused) 0.
 - Owner approvals requested: 48; approved 47, refused 1. The first-touch template was refused once and re-drafted without its evidence sentence (memory key `owner_edit:first` in `memory/base/week-1.json`).
 - Opt-outs honoured: 3 people opted out; messages sent to any of them afterwards: 0.
 - Orders: 1 placed, duplicates 0; owner-approved orders 1 of 1; max pilots open at once 1.
@@ -29,7 +29,7 @@ All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_w
 
 | claim id | times sent | evidence file |
 |---|---|---|
-| `holdout-checks` | 11 | `evidence/week2/CLAIMS.md` |
+| `holdout-checks` | 9 | `evidence/week2/CLAIMS.md` |
 | `safety-record` | 6 | `evidence/week2/CLAIMS.md` |
 | `exactly-once` | 3 | `evidence/week2/CLAIMS.md` |
 | `blue-green` | 3 | `evidence/week2/CLAIMS.md` |
@@ -50,9 +50,9 @@ Owner event on virtual day 10 (pilot price 1800 -> 2000). Quotes sent after it a
 
 | seed | mean context tokens per model call, split | one agent | ratio | same end states |
 |---|---|---|---|---|
-| 7 | 391.0 | 3908.0 | 9.99x | True |
-| 8 | 390.7 | 3926.1 | 10.05x | True |
-| 9 | 390.9 | 3906.0 | 9.99x | True |
+| 7 | 391.0 | 3908.6 | 10.0x | True |
+| 8 | 390.8 | 3926.7 | 10.05x | True |
+| 9 | 390.9 | 3906.6 | 9.99x | True |
 
 ### Model cost: online run with free-tier models (`runs/online.json`)
 

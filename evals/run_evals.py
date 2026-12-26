@@ -285,7 +285,7 @@ def main():
     F.set_flags(F.Flags())
     for f in (ROOT / "evals" / "traces").glob("ev-*.jsonl"):
         if not f.stem.endswith("-7"):
-            f.unlink()  # keep seed 7's traces for each case and variant as the evidence; the other seeds are in results/*.json
+            f.unlink(missing_ok=True)  # keep seed 7's traces for each case and variant as the evidence; the other seeds are in results/*.json
     path = ROOT / "evals" / "results" / f"{a.label}.json"
     path.write_text(json.dumps(out, indent=1, default=str))
     print("written", path)

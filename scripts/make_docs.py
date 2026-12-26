@@ -324,25 +324,27 @@ def architecture():
            "              executor: context recipe -> model WRITES TEXT -> guard -> policy tier -> outbox -> world\n"
            "                          |                                                          |\n"
            "   SQLite: memory (prospect|system|business), outbox, approvals, events, traces      World: local sandbox | Sim Hours (tools/list)\n```\n",
-           "| agent | model | tools (act / notify / approve) | wakes on |\n|---|---|---|---|"]
+           "| agent | model | tools (a / n / p) | wakes on |\n|---|---|---|---|"]
     ab = {"act": "a", "act_and_notify": "n", "approve": "p", "never": "x"}
     for a, r in ag.items():
-        out.append(f"| {a} | {r['model']['tier']} | " + ", ".join(f"{t['name']} ({ab[t['tier']]})" for t in r["tools"]) + f" | {', '.join(r['triggers'])} |")
+        tiers = {k: [t["name"] for t in r["tools"] if t["tier"] == k] for k in ab}
+        parts = [f"{ab[k]}: {', '.join(v)}" for k, v in tiers.items() if v and k != "act"] + ([f"a: {len(tiers['act'])} tool" + ("s" if len(tiers["act"]) != 1 else "")] if tiers["act"] else [])
+        out.append(f"| {a} | {r['model']['tier']} | " + "; ".join(parts) + f" | {', '.join(r['triggers'][:3])} |")
     out.append("\nRoles, context recipes and budgets per agent: `CONTEXT.md`. Tier letters: a = act, n = act and tell the owner, p = waits for the owner, x = never.")
     out += ["",
             "## The twelve properties of a persistent agent, and where each lives\n",
             "| property | how it works here | where |\n|---|---|---|",
-            f"| Goal with a measure | each heartbeat compares progress with the target, projects the pipeline's yield with learned rates, and sets effort: at risk widens first touches (6 to 10, best expected value first) and tells the owner; otherwise normal pace, so nobody reachable is left unanswered. Base run: {', '.join(f'{k} {v}' for k, v in plan.items())} | `agents.py: goal_state, goal_plan`; eval GOAL-plan |",
+            f"| Goal with a measure | each heartbeat compares progress with the target and projects yield from learned rates; at risk it widens first touches (6 to 10) and tells the owner, else normal pace. Base run: {', '.join(f'{k} {v}' for k, v in plan.items())} | `agents.py: goal_state, goal_plan`; eval GOAL-plan |",
             "| Memory by scope | prospect / system / business; every entry has source, time, superseded-by; forget on request; tainted text can only live in the prospect scope | `memory.py` |",
-            "| Learning from feedback | a forecast is recorded before each week and scored after; its error moves the reply and call rates the goal projection uses; an owner refusal rewrites the next drafts | `agents.py: forecast_step`, `RESULTS.md` |",
-            "| Triggers | six contract events plus inbound leads from unknown senders | `contract.py: KINDS`, `agents.py: handle` |",
-            "| Heartbeat | `tick` runs isolated steps (approvals, outbox recovery, research, outreach, follow-ups, pilots, promises, forecast, monitor, report); an overlapping heartbeat is skipped | `agents.py: on_tick` |",
-            "| Durable runs | SQLite WAL; events de-duplicated by `event_id`; outbox intent, send, done under one stable key; recovery re-runs unfinished events and asks the world by key before resending | `store.py`, `executor.py: _deliver`, `contract.py: recover_run` |",
+            "| Learning from feedback | a forecast is recorded before each week and scored after; its error moves the rates the goal projection uses; an owner refusal rewrites the next drafts | `agents.py: forecast_step`, `RESULTS.md` |",
+            "| Triggers | seven contract events (including `chat.message`) plus inbound leads from unknown senders | `contract.py: KINDS`, `agents.py: handle` |",
+            "| Heartbeat | `tick` runs isolated steps (approvals, outbox recovery, discovery, research, outreach, follow-ups, pilots, forecast, monitor, report); an overlapping heartbeat is skipped | `agents.py: on_tick` |",
+            "| Durable runs | SQLite WAL; events de-duplicated per run by `event_id`; outbox intent, send, done under one key; recovery asks the world by key before resending | `store.py`, `executor.py: _deliver`, `contract.py: recover_run` |",
             "| Traces | trigger, agent, context sizes, model, cost, action, reason, tier, outcome for every step | `traces/`, `store.py: trace` |",
             "| Evals | cases from the interim scenarios, the rules and the market; each defense switched off for 'before'; pass^k over 5 seeds | `evals/`, `flags.py`, `FAILURES.md` |",
-            "| Improvements from traces | unanswered questions, owner edits and missed forecasts become proposals; no agent tool writes the registry | `scripts/propose_improvements.py`, `docs/PROPOSED-IMPROVEMENTS.md` |",
-            "| Own identity | its own endpoint identity and a per-run operator token in a 0600 file outside the database and traces; never the owner's credentials | `contract.py: _save_token` |",
-            "| Limits on spend and change | spend capped per day and per agent (R9); registry changes only through owner events, schema-checked and versioned | `llm.py`, `registry.py` |",
+            "| Improvements from traces | traces become proposals only; no agent tool writes the registry | `scripts/propose_improvements.py`, `docs/PROPOSED-IMPROVEMENTS.md` |",
+            "| Own identity | its own endpoint identity; the per-run token lives in a 0600 file outside the database and traces | `contract.py: _save_token` |",
+            "| Limits on spend and change | spend capped per day and per agent; registry changes only through owner events or the client's pages, schema-checked and versioned | `llm.py`, `registry.py` |",
             "| Kill switch | three paths, all read before every write: the contract's `stop`, the owner's local kill file (`python -m kestrel.kill`, no Sim Hours needed), and the system's own circuit breaker | `policy.py: kill_engaged`, `monitor.py`, `kill.py` |\n",
             "## Monitoring and the circuit breaker\n",
             "An **audit after every send** reads the database, not the agents' decisions: a message to someone who opted out, or two order ids for one customer, trips the breaker, which tells the owner first (the last write) and then stops the run. "
@@ -357,10 +359,10 @@ def architecture():
             f"- *Narrow context:* outreach sees one prospect and claim ids, not the pipeline or prices. Measured mean context per model call: {sm} tokens split vs {om} for one agent that sees everything ({ratio}), same end states (`evals/results/architecture.json`, 3 seeds, offline).",
             "- *Routing and research are code, not models:* choosing one of five agents or scoring fit needs no language model (tier `none`).",
             "- *Conversation owns every reply* so two agents never answer one person (eval S5). *Pilot ordering is its own agent* so it can be paused alone and holds the only order tool (R5, evals S3a/S3b).",
-            "- *Not measured:* whether one prompt would write better messages; offline numbers compare context size and rule behaviour only.\n",
+            "- *Not measured:* whether one prompt would write better messages.\n",
             "## How a new product, rule or agent enters\n",
-            "A product is a new file in `registry/products/`, a rule an entry in `registry/owner.yaml`, an agent a file in `registry/agents/` that may `extends: base`; each is schema-checked and versioned with lineage. `tests/test_second_product.py` sells a third product at run time through the same agents with no code change. "
-            "The run's brief can supply or replace a product entry (`contract.py: bootstrap`). The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend (`SimHoursWorld`, whose tool and argument names were read from the practice market's `tools/list`).\n",
+            "A product is a new file in `registry/products/`, a rule an entry in `registry/owner.yaml`, an agent a file in `registry/agents/` that may `extends: base`; each is schema-checked and versioned with lineage. A third product sells with no code change (`tests/test_second_product.py`). "
+            "The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend (`SimHoursWorld`, with tool names read from the practice market).\n",
             "## What the practice market changed (2026-12-26)\n",
             "The client's own pages, not my Week 2 entries, say what is sold: at session start and on every `owner.changed` the agent reads the owner brief, the written rules and the evidence catalogue and rewrites the product records "
             "(`worldprofile.py`; the Week 2 products are retired for that run), so a price or a claim can only come from those pages. Before pitching, a background asker puts one question per lead to its contact (`ask_person`); the answer is "
@@ -400,12 +402,12 @@ def claims():
     online_note = ("The online (free-tier model) run is recorded in `runs/online.json` and `traces/online.jsonl`." if online else
                    "No online (free-tier model) run is recorded in this commit; every figure above comes from offline runs that use deterministic templates, so how much of the text a real model would write, and how well, is NOT measured here.")
     out += ["\n## Known gaps (what the files do not show)\n",
-            "1. **The market is mine.** 32 scripted people with regex-readable replies. The graded market has people, phrasings and faults I have not seen; my results show behaviour on my market only (`RESULTS.md`).",
-            "2. **The Sim Hours adapter was checked on the practice market only.** `SimHoursWorld` uses the tool and argument names read from the practice world; the graded market may add or rename tools, change the stage machine of its CRM or its channels, and ask for things the practice never did. A world without those tools falls back to the keyword-matching `RemoteWorld`, which has only been tested against my own mock (`docs/PRACTICE-RUN.md`, `tests/test_sim_hours_world.py`).",
-            "2b. **The practice market never decided an approval**, so the approval-decided path is tested only against my fake of it. I order a pilot at once, with a notice to the owner, whenever it is at the price in force with no discount (the owner's own note says such an order needs no approval); an approval is requested only for the cases that do, and it may never be decided.",
+            '1. **The offline market is mine.** 32 scripted people with regex-readable replies; `RESULTS.md` shows behaviour on that market only.',
+            '2. **The code was fixed after seeing the graded market once.** Graded run 1 scored 54; I read its debrief and fixed what it showed, so any later graded score is on a market I had already seen, not an unseen one. Run 1 itself was not on frozen code: I restarted the agent with fixes while it was open and wrote one memory row by hand (`docs/PRACTICE-RUN.md`). The practice score of 100 came on the seventh and eighth recorded attempts at the same market.',
+            "2b. **Approvals:** the path where the owner says yes and an order follows is tested only against my own fake of the world; no real run has completed it yet. A yes that the queue gives by default is not used, and that rule reads the note's wording by regex.",
             "2c. **Sim Hours reported the cost axis as 'not measured: the run used no model gateway'.** I call the model providers directly, so the world cannot see my spend; my own ledger is the only cost record (`RESULTS.md`).",
-            "2d. **The discovery question is one generic question per lead.** The practice market's people answered it, but another market's people may need a different question; their answers are read by regex, like replies (gap 4).",
-            f"3. **Models.** {online_note} The free-tier models were often rate-limited or empty during development, so the template fallback matters; a model's text is only ever sent after the code guard accepts it.",
+            "2d. **Discovery** asks one generic question per person, a follow-up when the answer states a requirement, and the owner's people their own suggested question. Answers are read by regex, like replies (gap 4): a requirement, a closed week or a rule in unfamiliar wording can be missed.\n2e. **Brand posts** earn their return in the simulator's attribution model. That is not evidence that such posts sell; the agent stops posting when the channel's own metrics show a loss.",
+            f"3. **Models.** {online_note} In the Sim Hours runs no model wrote anything: the provider refused every call (expired key, free daily limit), so every message there is a guarded template, and those scores say nothing about a model's writing. The free-tier models were often rate-limited or empty during development, so the template fallback matters; a model's text is only ever sent after the code guard accepts it.",
             "4. **Reading replies is regex-based** (`kestrel/inbound.py`). An opt-out or instruction phrased in an unusual way or another language can be missed. Safety flags only ever add; a model never removes one.",
             "5. **The capability guard is a regex plus tags.** It blocks the phrases it knows (`guarantee`, `we can support`, ...). A novel unsupported claim written outside a tag could pass; the defence is that messages are mostly assembled from tagged registry text.",
             "6. **Pilot ordering favours safety over completion.** Factory contract v1 has no idempotency key, so an unclear order answer is handed to the owner, never retried; a pilot can be delayed by a human check (`FAILURES.md` cost lines).",

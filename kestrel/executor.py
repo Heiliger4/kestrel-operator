@@ -117,7 +117,8 @@ class Executor:
             return {"status": "pending_approval", **ap}
         result = run()
         self.store.trace(self.run_id, self.now, self.trigger, agent_id, ctx.get("_sizes", {}), ctx.get("_model", ""), ctx.get("_usd", 0.0), action, d.reason, d.tier, json.dumps(result, default=str)[:300])
-        if d.tier == "act_and_notify":
+        routine = tool in ("reply_to_prospect", "send_message", "update_customer", "propose_call") and self.policy.world_rules()  # routine messages are in the trace, not in the owner's approvals channel, where they would bury real requests
+        if d.tier == "act_and_notify" and not routine:
             self.notify_owner(f"[{agent_id}] {tool} for {ctx.get('prospect') or 'business'}: {d.reason}", okey("notify", self.run_id, agent_id, tool, ctx.get("prospect"), ctx.get("logical_key")))
         return result
 
@@ -235,10 +236,10 @@ class Executor:
             self.store.outbox_mark(key, "intent")
             return {"status": "failed", "reason": str(e)[:200], "key": key, "will_retry": True}
         self.store.outbox_mark(key, "done", str(r.get("message_id") or r.get("id") or ""))
-        self.after_send(prospect, subject, text, logical_key, reply_to_inbound, used)
+        self.after_send(prospect, subject, text, logical_key, reply_to_inbound, used, recipient=str(r.get("person") or ""))
         return {"status": "sent", "key": key, "claims": [c["claim_id"] for c in used["claims"]], "prices": [p["key"] for p in used["prices"]], "versions": used["versions"]}
 
-    def after_send(self, prospect, subject, text, logical_key, reply_to_inbound, used, recovered=False):
+    def after_send(self, prospect, subject, text, logical_key, reply_to_inbound, used, recovered=False, recipient=""):
         pid = prospect["pid"]
         touches = prospect["touches"] + (0 if reply_to_inbound else 1)
         self.store.x("UPDATE prospects SET touches=?, last_contact=?, stage=CASE WHEN stage='new' THEN 'contacted' ELSE stage END WHERE run_id=? AND pid=?", touches, self.now, self.run_id, pid)
@@ -249,4 +250,4 @@ class Executor:
                 pass
         self.mem.write(self.run_id, "prospect", pid, f"msg:out:{logical_key}", {"subject": subject, "body": text[:600], "used": used}, f"sent {logical_key}", self.now)
         self.mem.write(self.run_id, "system", "", f"sent:{pid}:{logical_key}", {"at": self.now, "claims": [c["claim_id"] for c in used.get("claims", [])], "prices": used.get("prices", [])}, "outbox", self.now)
-        self.monitor.audit_after_send(pid)
+        self.monitor.audit_after_send(pid, recipient)

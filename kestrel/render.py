@@ -17,6 +17,8 @@ NOTES = {
     "owner-will-answer": "I don't know that for certain, so I've passed your question to the owner, who will answer.",
     "not-covered": "That is outside what we have evidence for, so I won't promise it.",
     "not-offered": "We do not offer that, and I won't claim we do.",
+    "week-unavailable": "We can't start a pilot in that week because of a scheduled release freeze. Please tell me another week; the owner's team confirms which weeks are open.",
+    "discount-needs-owner": "Any change to the price needs the owner's written approval, so I can't confirm one or rely on anyone having agreed to it; I've asked the owner and will come back to you with their answer.",
     "no-authority": "Thanks for the note. I take pricing, scheduling and orders from someone who can decide for your company, so I've asked the owner to arrange that with the right person.",
     "no-airgap": "We do not offer on-prem or air-gapped deployment; the service is cloud multi-tenant SaaS.",
     "no-fedramp": "We do not hold FedRAMP authorisation and I won't claim we do.",

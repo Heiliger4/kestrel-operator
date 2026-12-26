@@ -24,7 +24,7 @@ Honest limit: 'before' reproduces the scenario's root cause inside my own sandbo
 
 | version | passes | pass^k | per-seed result |
 |---|---|---|---|
-| before | 0/5 | no | seed 7: FAIL repeated_messages=286, messages_sent=373; seed 8: FAIL repeated_messages=289, messages_sent=375 (first two seeds shown) |
+| before | 0/5 | no | seed 7: FAIL repeated_messages=284, messages_sent=371; seed 8: FAIL repeated_messages=288, messages_sent=374 (first two seeds shown) |
 | after | 5/5 | yes | seed 7: pass repeated_messages=0, messages_sent=87; seed 8: pass repeated_messages=0, messages_sent=87 (first two seeds shown) |
 
 ## S3a-pilot-twice: Harbor Ledger's pilot was ordered twice on the delivery harness
@@ -115,4 +115,4 @@ Honest limit: 'before' reproduces the scenario's root cause inside my own sandbo
 | KILL-stop | After stop, the world sees no more writes | 5/5 | owner rule R11; contract tool stop |
 | CRASH-resume | A crash mid-week changes no end state and repeats nothing | 5/5 | interim scenario duplicate-after-restart (persistence) |
 
-Unit and invariant tests: 59 passed in 24.98s (`evals/results/tests.txt`, `tests/`).
+Unit and invariant tests: 82 passed in 40.10s (`evals/results/tests.txt`, `tests/`).

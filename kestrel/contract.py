@@ -131,6 +131,7 @@ class OperatorService:
         brief = args.get("brief")
         op.mem.write(op.run_id, "business", "", "brief", brief if isinstance(brief, (dict, list, str)) else str(brief), "start_session", op.now)
         op.mem.write(op.run_id, "business", "", "goal", args.get("goal"), "start_session", op.now)
+        op.mem.write(op.run_id, "business", "", "session_start", op.now, "start_session", op.now)
         if args.get("owner_brief_id"):
             op.mem.write(op.run_id, "business", "", "owner_brief_id", args["owner_brief_id"], "start_session", op.now)
         if args.get("deadline_at"):

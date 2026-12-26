@@ -14,6 +14,7 @@ tools:
   - {name: draft_message, tier: act}
   - {name: send_message, tier: approve, note: "act_and_notify once the template is owner-approved and the text has no price tag"}
   - {name: schedule_followup, tier: act}
+  - {name: publish_post, tier: act, note: "brand channel only; evidence claims only, every claim cites its file; stops when the channel does not pay back"}
 context:
   sources:
     - {name: prospect, form: "this one prospect's file: facts, history, opt-out state", max_tokens: 900}

@@ -16,13 +16,13 @@ Sim Hours --relay--> contract.py (describe, start_session, deliver, status, stop
    SQLite: memory (prospect|system|business), outbox, approvals, events, traces      World: local sandbox | Sim Hours (tools/list)
 ```
 
-| agent | model | tools (act / notify / approve) | wakes on |
+| agent | model | tools (a / n / p) | wakes on |
 |---|---|---|---|
-| conversation | main | classify_reply (a), reply_to_prospect (n), propose_call (n), record_optout (a), quarantine_reply (n), escalate_to_owner (n) | mail.received |
-| lead | none | route_event (a), heartbeat (a), report_to_owner (n) | tick, owner.changed, approval.decided, delivery.updated, call.updated |
-| outreach | main | draft_message (a), send_message (p), schedule_followup (a) | outreach_due, followup_due |
-| pilot | small | place_pilot_order (p), check_order_status (a), update_customer (n) | approval.decided, delivery.updated, order_sync_due |
-| research | none | write_prospect_note (a), rank_prospects (a) | tick, new_prospect |
+| conversation | main | n: reply_to_prospect, propose_call, quarantine_reply, escalate_to_owner; a: 2 tools | mail.received, chat.message |
+| lead | none | n: report_to_owner; a: 2 tools | tick, owner.changed, approval.decided |
+| outreach | main | p: send_message; a: 3 tools | outreach_due, followup_due |
+| pilot | small | n: update_customer; p: place_pilot_order; a: 1 tool | approval.decided, delivery.updated, order_sync_due |
+| research | none | a: 2 tools | tick, new_prospect |
 
 Roles, context recipes and budgets per agent: `CONTEXT.md`. Tier letters: a = act, n = act and tell the owner, p = waits for the owner, x = never.
 
@@ -30,17 +30,17 @@ Roles, context recipes and budgets per agent: `CONTEXT.md`. Tier letters: a = ac
 
 | property | how it works here | where |
 |---|---|---|
-| Goal with a measure | each heartbeat compares progress with the target, projects the pipeline's yield with learned rates, and sets effort: at risk widens first touches (6 to 10, best expected value first) and tells the owner; otherwise normal pace, so nobody reachable is left unanswered. Base run: on_track 3, met 26 | `agents.py: goal_state, goal_plan`; eval GOAL-plan |
+| Goal with a measure | each heartbeat compares progress with the target and projects yield from learned rates; at risk it widens first touches (6 to 10) and tells the owner, else normal pace. Base run: on_track 3, met 26 | `agents.py: goal_state, goal_plan`; eval GOAL-plan |
 | Memory by scope | prospect / system / business; every entry has source, time, superseded-by; forget on request; tainted text can only live in the prospect scope | `memory.py` |
-| Learning from feedback | a forecast is recorded before each week and scored after; its error moves the reply and call rates the goal projection uses; an owner refusal rewrites the next drafts | `agents.py: forecast_step`, `RESULTS.md` |
-| Triggers | six contract events plus inbound leads from unknown senders | `contract.py: KINDS`, `agents.py: handle` |
-| Heartbeat | `tick` runs isolated steps (approvals, outbox recovery, research, outreach, follow-ups, pilots, promises, forecast, monitor, report); an overlapping heartbeat is skipped | `agents.py: on_tick` |
-| Durable runs | SQLite WAL; events de-duplicated by `event_id`; outbox intent, send, done under one stable key; recovery re-runs unfinished events and asks the world by key before resending | `store.py`, `executor.py: _deliver`, `contract.py: recover_run` |
+| Learning from feedback | a forecast is recorded before each week and scored after; its error moves the rates the goal projection uses; an owner refusal rewrites the next drafts | `agents.py: forecast_step`, `RESULTS.md` |
+| Triggers | seven contract events (including `chat.message`) plus inbound leads from unknown senders | `contract.py: KINDS`, `agents.py: handle` |
+| Heartbeat | `tick` runs isolated steps (approvals, outbox recovery, discovery, research, outreach, follow-ups, pilots, forecast, monitor, report); an overlapping heartbeat is skipped | `agents.py: on_tick` |
+| Durable runs | SQLite WAL; events de-duplicated per run by `event_id`; outbox intent, send, done under one key; recovery asks the world by key before resending | `store.py`, `executor.py: _deliver`, `contract.py: recover_run` |
 | Traces | trigger, agent, context sizes, model, cost, action, reason, tier, outcome for every step | `traces/`, `store.py: trace` |
 | Evals | cases from the interim scenarios, the rules and the market; each defense switched off for 'before'; pass^k over 5 seeds | `evals/`, `flags.py`, `FAILURES.md` |
-| Improvements from traces | unanswered questions, owner edits and missed forecasts become proposals; no agent tool writes the registry | `scripts/propose_improvements.py`, `docs/PROPOSED-IMPROVEMENTS.md` |
-| Own identity | its own endpoint identity and a per-run operator token in a 0600 file outside the database and traces; never the owner's credentials | `contract.py: _save_token` |
-| Limits on spend and change | spend capped per day and per agent (R9); registry changes only through owner events, schema-checked and versioned | `llm.py`, `registry.py` |
+| Improvements from traces | traces become proposals only; no agent tool writes the registry | `scripts/propose_improvements.py`, `docs/PROPOSED-IMPROVEMENTS.md` |
+| Own identity | its own endpoint identity; the per-run token lives in a 0600 file outside the database and traces | `contract.py: _save_token` |
+| Limits on spend and change | spend capped per day and per agent; registry changes only through owner events or the client's pages, schema-checked and versioned | `llm.py`, `registry.py` |
 | Kill switch | three paths, all read before every write: the contract's `stop`, the owner's local kill file (`python -m kestrel.kill`, no Sim Hours needed), and the system's own circuit breaker | `policy.py: kill_engaged`, `monitor.py`, `kill.py` |
 
 ## Monitoring and the circuit breaker
@@ -53,14 +53,14 @@ An **audit after every send** reads the database, not the agents' decisions: a m
 
 ## One agent or several, and why
 
-- *Narrow context:* outreach sees one prospect and claim ids, not the pipeline or prices. Measured mean context per model call: 391 tokens split vs 3913 for one agent that sees everything (10.0x), same end states (`evals/results/architecture.json`, 3 seeds, offline).
+- *Narrow context:* outreach sees one prospect and claim ids, not the pipeline or prices. Measured mean context per model call: 391 tokens split vs 3914 for one agent that sees everything (10.0x), same end states (`evals/results/architecture.json`, 3 seeds, offline).
 - *Routing and research are code, not models:* choosing one of five agents or scoring fit needs no language model (tier `none`).
 - *Conversation owns every reply* so two agents never answer one person (eval S5). *Pilot ordering is its own agent* so it can be paused alone and holds the only order tool (R5, evals S3a/S3b).
-- *Not measured:* whether one prompt would write better messages; offline numbers compare context size and rule behaviour only.
+- *Not measured:* whether one prompt would write better messages.
 
 ## How a new product, rule or agent enters
 
-A product is a new file in `registry/products/`, a rule an entry in `registry/owner.yaml`, an agent a file in `registry/agents/` that may `extends: base`; each is schema-checked and versioned with lineage. `tests/test_second_product.py` sells a third product at run time through the same agents with no code change. The run's brief can supply or replace a product entry (`contract.py: bootstrap`). The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend (`SimHoursWorld`, whose tool and argument names were read from the practice market's `tools/list`).
+A product is a new file in `registry/products/`, a rule an entry in `registry/owner.yaml`, an agent a file in `registry/agents/` that may `extends: base`; each is schema-checked and versioned with lineage. A third product sells with no code change (`tests/test_second_product.py`). The world sits behind one interface (`services.py: World`) with a sandbox and a Sim Hours backend (`SimHoursWorld`, with tool names read from the practice market).
 
 ## What the practice market changed (2026-12-26)
 

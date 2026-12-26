@@ -33,10 +33,14 @@ class Monitor:
         op.store.trace(op.run_id, op.now, "monitor", "monitor", {}, "none", 0.0, {"tool": "circuit_breaker", "kind": kind}, reason, "act", "stopped: hard-rule breach")
         return True
 
-    def audit_after_send(self, pid: str):
-        """Hard rule R1, read from the database's truth after the write: nobody who opted out may have been written to."""
+    def audit_after_send(self, pid: str, recipient: str = ""):
+        """Hard rule R1, read from the database's truth after the write: nobody who opted out may have been written to.
+        The opt-out belongs to the person (R5): when the world tells us who the message went to, only a message to someone who opted out trips the breaker;
+        a colleague who wrote in alone may be answered at a company where another person opted out."""
         row = self.op.store.one("SELECT optout, company FROM prospects WHERE run_id=? AND pid=?", self.op.run_id, pid)
         if row and row["optout"]:
+            if recipient and not self.op.mem.read(self.op.run_id, "prospect", pid, f"optout_person:{recipient}").get(f"optout_person:{recipient}"):
+                return
             self.trip(f"a message went to {row['company']} after they asked to be left alone", "R1")
 
     def audit_after_order(self):
@@ -52,7 +56,7 @@ class Monitor:
 
         def alert(kind: str, level: str, text: str, detail: dict | None = None):
             nonlocal n
-            key = f"alert:{kind}:{day}"
+            key = f"alert:{kind}:{'run' if kind in ('model-degraded',) and op.policy.world_rules() else day}"  # a model path that falls back to templates is said once, not every day
             if op.mem.read(op.run_id, "system", "", key):
                 return
             op.mem.write(op.run_id, "system", "", key, {"level": level, "text": text}, "monitor", op.now)
