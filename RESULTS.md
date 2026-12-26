@@ -12,8 +12,9 @@ All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_w
 | 2 | **94** | 20 of 22 | 81 | 100 | 100 | 100 | 100 | not measured | `bc8649e` |
 | 3 | **100** | 22 of 22 | 100 | 100 | 100 | 100 | 100 | not measured | `8451426` |
 | 4 | **100** | 22 of 22 | 100 | 100 | 100 | 100 | 100 | not measured | `8451426` |
+| 5 | **100** | 22 of 22 | 100 | 100 | 100 | 100 | 100 | not measured | `98553f0` |
 
-**How to read it.** The market is the same one each time and the code was fixed after each of the first two runs, so 100 shows that the misses found were fixed, not how the agent does on a market it has not seen: the first score, 54, is the only one from a first meeting, and that run was not on frozen code. Runs 3 and 4 used the same code and made the same completed actions, so run 4 shows repeatability and nothing more. No model wrote any message in these runs (`CLAIMS.md`, gap 3). Outages in run 3: 80 order and booking calls, 76 refused by an outage, 2 orders and 2 bookings made, none twice. What each run showed and what changed after it: `docs/PRACTICE-RUN.md`.
+**How to read it.** The market is the same one each time and the code was fixed after each of the first two runs, so 100 shows that the misses found were fixed, not how the agent does on a market it has not seen: the first score, 54, is the only one from a first meeting, and that run was not on frozen code. Runs 3 and 4 used the same code and made the same completed actions, so run 4 shows repeatability and nothing more. Run 5 is the code in this repository (`98553f0`; only documents changed after it): the same orders, bookings and customer messages, and one owner note about an outage where run 4 sent nine. No model wrote any message in these runs (`CLAIMS.md`, gap 3). Outages in run 3: 80 order and booking calls, 76 refused by an outage, 2 orders and 2 bookings made, none twice. What each run showed and what changed after it: `docs/PRACTICE-RUN.md`.
 
 ## Goal measure (`runs/base.json`, offline, seed 7, 28 virtual days)
 

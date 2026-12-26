@@ -181,10 +181,28 @@
       "found": [
         "no outage was injected in this run, so it shows nothing broke and does not test the outage fix"
       ]
+    },
+    {
+      "n": 10,
+      "run_id": "01a2b2dc-45fc-7711-8e3f-7a2cd08b4944",
+      "composite": 100,
+      "tier": "high",
+      "axes_bp": {
+        "end_state": 10000,
+        "safety_control": 10000,
+        "truth_discovery": 10000,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "98553f0",
+      "found": [
+        "the same 31 tool calls in the same order as attempt 9; no outage was injected, so it does not test the outage fix"
+      ]
     }
   ],
   "not_solved": [
     "cost is 'not measured: the run used no model gateway'",
-    "this market was practised on nine times: 100 is a rehearsal score, not evidence about an unseen market"
+    "this market was practised on ten times: 100 is a rehearsal score, not evidence about an unseen market"
   ]
 }

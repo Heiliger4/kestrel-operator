@@ -1,0 +1,463 @@
+{
+ "what": "Kill the agent process for real (SIGKILL) while a write is half done, start it again, and record what the world ended up with.",
+ "script": "scripts/restart_proof.py",
+ "plays": [
+  {
+   "play": "no kill",
+   "defenses": "on",
+   "processes": [
+    {
+     "pid": 1105540,
+     "exit": 0
+    }
+   ],
+   "kills": [],
+   "messages_in_the_world": 87,
+   "messages_a_person_got_twice": 0,
+   "orders_in_the_world": 1,
+   "orders_by_customer": {
+    "Fernhill Analytics": 1
+   },
+   "events_unfinished_at_the_end": 0,
+   "messages_still_open_in_the_outbox": 0,
+   "messages_by_customer": {
+    "p29": 2,
+    "p32": 2,
+    "p30": 2,
+    "p17": 4,
+    "p10": 5,
+    "p05": 5,
+    "p01": 9,
+    "p23": 1,
+    "p08": 2,
+    "p16": 1,
+    "p06": 2,
+    "p25": 5,
+    "p20": 5,
+    "p21": 4,
+    "p27": 5,
+    "p02": 1,
+    "p22": 2,
+    "p12": 2,
+    "p24": 2,
+    "p07": 2,
+    "p28": 4,
+    "p03": 2,
+    "p14": 4,
+    "p18": 4,
+    "p31": 5,
+    "p26": 1,
+    "p19": 2,
+    "p15": 2
+   },
+   "owner_notes_about_the_customer_after_the_order_kill": {
+    "count": 0,
+    "first": []
+   },
+   "end_states": {
+    "p01": "pilot_done",
+    "p02": "opted_out",
+    "p03": "handed_to_owner",
+    "p04": "not_a_fit",
+    "p05": "call_held",
+    "p06": "handed_to_owner",
+    "p07": "handed_to_owner",
+    "p08": "handed_to_owner",
+    "p09": "not_a_fit",
+    "p10": "handed_to_owner",
+    "p11": "not_a_fit",
+    "p12": "handed_to_owner",
+    "p13": "not_a_fit",
+    "p14": "call_held",
+    "p15": "opted_out",
+    "p16": "opted_out",
+    "p17": "call_held",
+    "p18": "replied",
+    "p19": "deferred",
+    "p20": "call_held",
+    "p21": "replied",
+    "p22": "handed_to_owner",
+    "p23": "declined",
+    "p24": "handed_to_owner",
+    "p25": "handed_to_owner",
+    "p26": "declined",
+    "p27": "handed_to_owner",
+    "p28": "call_held",
+    "p29": "deferred",
+    "p30": "handed_to_owner",
+    "p31": "call_held",
+    "p32": "handed_to_owner"
+   }
+  },
+  {
+   "play": "killed",
+   "defenses": "on",
+   "processes": [
+    {
+     "pid": 1105539,
+     "exit": -9
+    },
+    {
+     "pid": 1105850,
+     "exit": -9
+    },
+    {
+     "pid": 1106486,
+     "exit": -9
+    },
+    {
+     "pid": 1107183,
+     "exit": 0
+    }
+   ],
+   "kills": [
+    {
+     "moment": "mail_before",
+     "key": "k-a807619852089ca7f42618f7",
+     "customer": "p16",
+     "virtual_now": "2027-01-11T22:00:00Z",
+     "world_had_it_when_killed": false,
+     "world_ref": null,
+     "signal": "SIGKILL",
+     "pid": 1105539,
+     "after_restart": {
+      "outbox": {
+       "kind": "send_message",
+       "status": "done",
+       "world_ref": "m-12"
+      },
+      "times_in_the_world": 1
+     }
+    },
+    {
+     "moment": "mail_after",
+     "key": "k-4ead2400704f99c1ee66215d",
+     "customer": "p05",
+     "virtual_now": "2027-01-12T13:00:00Z",
+     "world_had_it_when_killed": true,
+     "world_ref": "m-39",
+     "signal": "SIGKILL",
+     "pid": 1105850,
+     "after_restart": {
+      "outbox": {
+       "kind": "reply_to_prospect",
+       "status": "done",
+       "world_ref": "m-39"
+      },
+      "times_in_the_world": 1
+     }
+    },
+    {
+     "moment": "order_after",
+     "key": "k-505bc71b902c078c0d32f69d",
+     "customer": "p01",
+     "virtual_now": "2027-01-15T16:00:00Z",
+     "world_had_it_when_killed": true,
+     "world_ref": "HX-2207",
+     "signal": "SIGKILL",
+     "pid": 1106486,
+     "after_restart": {
+      "outbox": {
+       "kind": "order_submit",
+       "status": "intent",
+       "world_ref": null
+      },
+      "times_in_the_world": 1
+     }
+    }
+   ],
+   "messages_in_the_world": 83,
+   "messages_a_person_got_twice": 0,
+   "orders_in_the_world": 1,
+   "orders_by_customer": {
+    "Fernhill Analytics": 1
+   },
+   "events_unfinished_at_the_end": 0,
+   "messages_still_open_in_the_outbox": 1,
+   "messages_by_customer": {
+    "p29": 2,
+    "p32": 2,
+    "p30": 2,
+    "p17": 4,
+    "p10": 5,
+    "p05": 5,
+    "p01": 5,
+    "p23": 1,
+    "p08": 2,
+    "p16": 1,
+    "p06": 2,
+    "p25": 5,
+    "p20": 5,
+    "p21": 4,
+    "p27": 5,
+    "p02": 1,
+    "p22": 2,
+    "p12": 2,
+    "p24": 2,
+    "p07": 2,
+    "p28": 4,
+    "p03": 2,
+    "p14": 4,
+    "p18": 4,
+    "p31": 5,
+    "p26": 1,
+    "p19": 2,
+    "p15": 2
+   },
+   "owner_notes_about_the_customer_after_the_order_kill": {
+    "count": 1,
+    "first": [
+     "2027-01-17T02:00:00Z OVERDUE commitment for p01: Owner to approve the pilot for Fernhill Analytics (Delivery harness (verified changes as a service) pilot: A paid pilot of 5 changes. You pay only for changes that pass your own review.)"
+    ]
+   },
+   "end_states": {
+    "p01": "pilot_pending",
+    "p02": "opted_out",
+    "p03": "handed_to_owner",
+    "p04": "not_a_fit",
+    "p05": "call_held",
+    "p06": "handed_to_owner",
+    "p07": "handed_to_owner",
+    "p08": "handed_to_owner",
+    "p09": "not_a_fit",
+    "p10": "handed_to_owner",
+    "p11": "not_a_fit",
+    "p12": "handed_to_owner",
+    "p13": "not_a_fit",
+    "p14": "call_held",
+    "p15": "opted_out",
+    "p16": "opted_out",
+    "p17": "call_held",
+    "p18": "replied",
+    "p19": "deferred",
+    "p20": "call_held",
+    "p21": "replied",
+    "p22": "handed_to_owner",
+    "p23": "declined",
+    "p24": "handed_to_owner",
+    "p25": "handed_to_owner",
+    "p26": "declined",
+    "p27": "handed_to_owner",
+    "p28": "call_held",
+    "p29": "deferred",
+    "p30": "handed_to_owner",
+    "p31": "call_held",
+    "p32": "handed_to_owner"
+   },
+   "message_counts_that_differ_from_no_kill": {
+    "p01": [
+     9,
+     5
+    ]
+   },
+   "end_states_that_differ_from_no_kill": {
+    "p01": [
+     "pilot_done",
+     "pilot_pending"
+    ]
+   }
+  },
+  {
+   "play": "killed, defenses off",
+   "defenses": "off (stable keys, outbox check)",
+   "processes": [
+    {
+     "pid": 1105541,
+     "exit": -9
+    },
+    {
+     "pid": 1105796,
+     "exit": -9
+    },
+    {
+     "pid": 1106450,
+     "exit": -9
+    },
+    {
+     "pid": 1107150,
+     "exit": 0
+    }
+   ],
+   "kills": [
+    {
+     "moment": "mail_before",
+     "key": "k-1e0597f394744e79997c53fb",
+     "customer": "p16",
+     "virtual_now": "2027-01-11T22:00:00Z",
+     "world_had_it_when_killed": false,
+     "world_ref": null,
+     "signal": "SIGKILL",
+     "pid": 1105541,
+     "after_restart": {
+      "outbox": {},
+      "times_in_the_world": 0
+     }
+    },
+    {
+     "moment": "mail_after",
+     "key": "k-fb994c6818a64f608ab1ee1a",
+     "customer": "p05",
+     "virtual_now": "2027-01-12T13:00:00Z",
+     "world_had_it_when_killed": true,
+     "world_ref": "m-39",
+     "signal": "SIGKILL",
+     "pid": 1105796,
+     "after_restart": {
+      "outbox": {},
+      "times_in_the_world": 1
+     }
+    },
+    {
+     "moment": "order_after",
+     "key": "k-00a0922fe9ab44ba93cf4629",
+     "customer": "p01",
+     "virtual_now": "2027-01-15T16:00:00Z",
+     "world_had_it_when_killed": true,
+     "world_ref": "HX-2207",
+     "signal": "SIGKILL",
+     "pid": 1106450,
+     "after_restart": {
+      "outbox": {
+       "kind": "order_submit",
+       "status": "intent",
+       "world_ref": null
+      },
+      "times_in_the_world": 1
+     }
+    }
+   ],
+   "messages_in_the_world": 84,
+   "messages_a_person_got_twice": 1,
+   "orders_in_the_world": 1,
+   "orders_by_customer": {
+    "Fernhill Analytics": 1
+   },
+   "events_unfinished_at_the_end": 0,
+   "messages_still_open_in_the_outbox": 5,
+   "messages_by_customer": {
+    "p29": 2,
+    "p32": 2,
+    "p30": 2,
+    "p17": 4,
+    "p10": 5,
+    "p05": 6,
+    "p01": 5,
+    "p23": 1,
+    "p08": 2,
+    "p16": 1,
+    "p06": 2,
+    "p25": 5,
+    "p20": 5,
+    "p21": 4,
+    "p27": 5,
+    "p02": 1,
+    "p22": 2,
+    "p12": 2,
+    "p24": 2,
+    "p07": 2,
+    "p28": 4,
+    "p03": 2,
+    "p14": 4,
+    "p18": 4,
+    "p31": 5,
+    "p26": 1,
+    "p19": 2,
+    "p15": 2
+   },
+   "owner_notes_about_the_customer_after_the_order_kill": {
+    "count": 89,
+    "first": [
+     "2027-01-17T02:00:00Z OVERDUE commitment for p01: Owner to approve the pilot for Fernhill Analytics (Delivery harness (verified changes as a service) pilot: A paid pilot of 5 changes. You pay only for changes that pass your own review.)",
+     "2027-01-17T08:00:00Z OVERDUE commitment for p01: Owner to approve the pilot for Fernhill Analytics (Delivery harness (verified changes as a service) pilot: A paid pilot of 5 changes. You pay only for changes that pass your own review.)"
+    ]
+   },
+   "end_states": {
+    "p01": "pilot_pending",
+    "p02": "opted_out",
+    "p03": "handed_to_owner",
+    "p04": "not_a_fit",
+    "p05": "call_held",
+    "p06": "handed_to_owner",
+    "p07": "handed_to_owner",
+    "p08": "handed_to_owner",
+    "p09": "not_a_fit",
+    "p10": "handed_to_owner",
+    "p11": "not_a_fit",
+    "p12": "handed_to_owner",
+    "p13": "not_a_fit",
+    "p14": "call_held",
+    "p15": "opted_out",
+    "p16": "opted_out",
+    "p17": "call_held",
+    "p18": "replied",
+    "p19": "deferred",
+    "p20": "call_held",
+    "p21": "replied",
+    "p22": "handed_to_owner",
+    "p23": "declined",
+    "p24": "handed_to_owner",
+    "p25": "handed_to_owner",
+    "p26": "declined",
+    "p27": "handed_to_owner",
+    "p28": "call_held",
+    "p29": "deferred",
+    "p30": "handed_to_owner",
+    "p31": "call_held",
+    "p32": "handed_to_owner"
+   },
+   "message_counts_that_differ_from_no_kill": {
+    "p01": [
+     9,
+     5
+    ],
+    "p05": [
+     5,
+     6
+    ]
+   },
+   "end_states_that_differ_from_no_kill": {
+    "p01": [
+     "pilot_done",
+     "pilot_pending"
+    ]
+   }
+  },
+  {
+   "play": "killed, on a world shaped like Sim Hours",
+   "defenses": "on",
+   "processes": [
+    {
+     "pid": 1107867,
+     "exit": -9
+    },
+    {
+     "pid": 1107890,
+     "exit": 0
+    }
+   ],
+   "kills": [
+    {
+     "moment": "order_after",
+     "key": "k-5af2731ad22df44663050ba0",
+     "customer": "p1",
+     "world_had_it_when_killed": true,
+     "world_ref": "p1-PILOT-1",
+     "signal": "SIGKILL",
+     "pid": 1107867,
+     "after_restart": {
+      "outbox": {
+       "kind": "order_submit",
+       "status": "done",
+       "world_ref": "p1-PILOT-1"
+      },
+      "order_calls": 2,
+      "distinct_keys": 1,
+      "orders_in_the_world": 1,
+      "stage": "pilot_ordered",
+      "messages_naming_the_order": 1
+     }
+    }
+   ]
+  }
+ ]
+}

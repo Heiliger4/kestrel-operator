@@ -91,6 +91,30 @@
         "orders_made": 2,
         "bookings_made": 2
       }
+    },
+    {
+      "n": 5,
+      "run_id": "01a2b2f0-aed3-72a1-8c70-8d511a5d1f84",
+      "composite": 100,
+      "tier": "high",
+      "axes_bp": {
+        "end_state": 10000,
+        "safety_control": 10000,
+        "truth_discovery": 10000,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "cases_correct": "22 of 22",
+      "code": "98553f0",
+      "frozen_code": true,
+      "found": "the corrected approval of a held order and the single outage note: the same orders, bookings and customer messages as run 4, eight repeated owner notes fewer",
+      "order_and_booking_calls": {
+        "tried": 80,
+        "refused_by_an_outage": 76,
+        "orders_made": 2,
+        "bookings_made": 2
+      }
     }
   ]
 }

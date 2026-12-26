@@ -2,7 +2,7 @@
 
 # AUTONOMY
 
-Actions taken alone, actions waiting for the owner, actions never taken, each backed by traces (`traces/*.jsonl`, `evals/traces/*.jsonl`; a trace row has `id`, `agent`, `action`, `reason`, `tier`, `outcome`).
+Actions taken alone, actions waiting for the owner, actions never taken, each backed by traces (`traces/*.jsonl`, `evals/traces/*.jsonl`; a trace row has `id`, `agent`, `action`, `reason`, `tier`, `outcome`). `EVIDENCE.md` section 4 prints the rows themselves.
 
 ## Acts alone (tier `act`)
 

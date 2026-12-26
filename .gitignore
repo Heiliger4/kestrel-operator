@@ -7,3 +7,8 @@ runtime/
 # the graded market is a staff hold-out: its people and events stay on this machine
 tests/fixtures/sim_hours_graded.json
 tests/test_graded_replay.py
+
+# memory snapshots of the one-agent/split comparison and of development runs: scripts/compare_architecture.py makes them again
+memory/arch-*/
+memory/dev/
+traces/dev.jsonl

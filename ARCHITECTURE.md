@@ -53,7 +53,7 @@ An **audit after every send** reads the database, not the agents' decisions: a m
 
 ## One agent or several, and why
 
-- *Narrow context:* outreach sees one prospect and claim ids, not the pipeline or prices. Measured mean context per model call: 391 tokens split vs 3919 for one agent that sees everything (10.0x), same end states (`evals/results/architecture.json`, 3 seeds, offline).
+- *Narrow context:* outreach sees one prospect and claim ids, not the pipeline or prices. Measured mean context per model call: 391 tokens split vs 3919 for one agent that sees everything (10.0x), same end states (`evals/results/architecture.json`, 3 seeds, offline; the per-seed table, recomputed from the traces, is in `EVIDENCE.md` section 3).
 - *Routing and research are code, not models:* choosing one of five agents or scoring fit needs no language model (tier `none`).
 - *Conversation owns every reply* so two agents never answer one person (eval S5). *Pilot ordering is its own agent* so it can be paused alone and holds the only order tool (R5, evals S3a/S3b).
 - *Not measured:* whether one prompt would write better messages.

@@ -80,7 +80,9 @@ Finds teams the harness can serve and writes down why each is a fit, from the pi
 | Owner's rules and goal | `registry/owner.yaml` | rule list in every agent's base instructions; enforced in code |
 | What a person said, asked, whether they want contact | memory scope `prospect` (SQLite `memory`), opt-out flag in `prospects` | the conversation/outreach context recipes |
 | What the system sent, has open or promised | memory scope `system`, `outbox`, `commitments` | lead and conversation recipes; commitments always in full |
-| Owner changes made during the run | memory scope `business` + a new registry version | re-applied after a restart (`Operator.restore_registry`) |
+| Owner changes made during the run | the registry version in force (a changed price or product); memory scope `business` for a rule that is not a registry field, such as an approval threshold | same tags and rule checks as above. For a price, `business` memory also keeps the change with its source and time: that is the **log the registry is rebuilt from after a restart** (`Operator.restore_registry`), and no agent quotes from it (`kestrel/registry.py: price` is the only read) |
+
+Sizes per call for one agent against five, per seed, and the largest each source reached against its budget: `EVIDENCE.md` section 3.
 
 ## Memory: scopes, replacement, forgetting
 

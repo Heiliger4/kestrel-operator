@@ -119,9 +119,9 @@ Honest limit: 'before' reproduces the scenario's root cause inside my own sandbo
 
 - **What happened:** the world's order system answered `service_unavailable` as a customer said they were ready. Four tries in about four seconds, then a hand-off; later the same with a booking. These were the two missed cases of graded run 2 (`evals/results/graded_runs.json`). **Root cause:** a retry that lived only as long as the event it served.
 - **Prevention:** the write is kept in the outbox under its own key and tried again until the world takes it (`agents.py: hold_write, run_waiting, finish_held`). **Test:** `tests/test_outage.py`; there is no eval case with a 'before' variant, because the sandbox's order tool has no idempotency key and an order there is never repeated.
-- **After:** the same two outages came in graded runs 3 and 4; each time the held order and the held booking were made once, when the world was back.
+- **After:** the same two outages came in graded runs 3, 4 and 5; each time the held order and the held booking were made once, when the world was back.
 - **A second mistake, in the fix itself:** up to and including graded run 4, a retried order was traced as 'the owner approved this exact action' when nobody had, and that flag would also have let a held order pass a small-company rule that arrived during the outage. It did not happen in a run; I found it in the trace of run 3. Now the flag is set only from a real approval, and the policy is asked again at each try.
 - **What the prevention costs:** up to 25 minutes of waiting before the owner is asked, and an extra call to the world every 15 seconds while something is held.
 
 
-Unit and invariant tests: 97 passed in 57.69s (`evals/results/tests.txt`, `tests/`). Eight of them replay the graded market and are not in the repository (it is a staff hold-out), so a clone runs eight fewer.
+Unit and invariant tests: 91 passed in 53.44s (`evals/results/tests.txt`, `tests/`). Eight of them replay the graded market and are not in the repository (it is a staff hold-out), so a clone runs eight fewer.

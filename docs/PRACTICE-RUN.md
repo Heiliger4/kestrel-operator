@@ -14,8 +14,9 @@ Sim Hours' own rehearsal, `market-week-practice` (about 12 minutes, three leads,
 | 7 | 100 | evidence-only posts on the client's LinkedIn page, the owner's own suggested question asked, an accepted slot is booked | every measured axis at full marks |
 | 8 | 100 | second pass over the debriefs, reading every call and message and not only the misses | no call refused by the world; before this, every run with an order had four refused stage writes |
 | 9 | 100 | after graded run 2: the outage fix below | every measured axis at full marks; no outage was injected, so this shows nothing broke and does not test the fix |
+| 10 | 100 | commit `98553f0`: the approval check of a held order corrected, one owner note per outage | the same 31 calls in the same order as attempt 9; no outage was injected |
 
-Cost is not measured in any attempt. This market was practised on nine times, so 100 is a rehearsal score: it shows the agent handles these events, not an unseen market.
+Cost is not measured in any attempt. This market was practised on ten times, so 100 is a rehearsal score: it shows the agent handles these events, not an unseen market.
 
 ## Graded run 1 (2026-12-26, 54 of 100, "average"): what the real market showed
 
@@ -73,7 +74,13 @@ Both were played from start to end on commit `8451426`, each with an empty memor
 
 Both outages of run 2 came again, about three minutes each. In run 3 the agent made 80 order and booking calls, 76 of them refused by an outage, and ended with two orders and two bookings, none twice. Run 4 made the same completed actions in the same order, which shows the system repeats itself on this market. It is not a second independent result, and 100 on a market I had fixed the code for says little about a new one.
 
-Reading run 3 also showed a mistake in my fix that cost no points: a retried order was traced as approved by the owner when nobody had approved it, and the same flag would have let a held order pass a small-company rule that came during the outage. It was corrected after run 4, with two tests that fail on the code of runs 3 and 4, so the code in the repository is not exactly the code that scored 100.
+Reading run 3 also showed a mistake in my fix that cost no points: a retried order was traced as approved by the owner when nobody had approved it, and the same flag would have let a held order pass a small-company rule that came during the outage. It was corrected after run 4, with two tests that fail on the code of runs 3 and 4, and run 5 was played on the corrected code.
+
+## Graded run 5 (2026-12-26, 100 of 100, "high"): the code in this repository
+
+Runs 3 and 4 were on code I then corrected, so I played one more on commit `98553f0`; only documents have changed since. All 22 cases right, every measured axis at full marks, cost not measured. The same two outages came: 80 order and booking calls, 76 refused, two orders and two bookings made, none twice. The debrief shows the same completed actions as run 4 except for eight team-chat posts: run 4 told the owner nine times that the order system was down, run 5 once. No retried order was traced as approved by an owner who had not approved it.
+
+What it does not show: no price change and no new rule arrived while an order was held, so that path is still tested only against my fake.
 
 ## The brand channel (what every debrief had in common)
 
@@ -92,7 +99,7 @@ Measured on the practice market: one 400-cent post, 1,275 projected reach, and t
 
 - **Truth discovery and safety were stuck for six attempts.** Truth discovery needed the question the owner's person publishes as their own suggested question; safety needed return on channel spend in every phase (see 'The brand channel').
 - **Cost reads "not measured: the run used no model gateway"**: I call the model providers directly, so the world cannot see my spend.
-- The practice has three leads and one scripted owner. The graded world has six companies with 18 people (its preview lists them), a security lead with a veto, a contractor with no purchasing authority, an owner's team of three, and the `chat.message` event, none of which the practice contained. Those paths are tested only against my fake.
+- The practice has three leads and one scripted owner. The graded world has six companies with 18 people (its preview lists them), a security lead with a veto, a contractor with no purchasing authority, an owner's team of three, and the `chat.message` event, none of which the practice contained. Those paths first met the real market in the graded runs.
 - The pre-run chat on the scenario page answers one question at a time and timed out for me (a 504, then 429s), so I did not learn those people's answers in advance; the agent asks them itself during the run.
 
 ## Checklist for a new market (kept for the next one)
