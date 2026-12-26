@@ -413,17 +413,17 @@
   {
    "id": 42,
    "scope": "prospect",
-   "subject": "p07",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p01",
+   "key": "fit",
+   "value": "{\"fit\": \"good\", \"why\": \"backlog 57, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 43,
    "scope": "prospect",
-   "subject": "p08",
+   "subject": "p07",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -433,17 +433,17 @@
   {
    "id": 44,
    "scope": "prospect",
-   "subject": "p09",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p02",
+   "key": "fit",
+   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 34, budget 450; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 45,
    "scope": "prospect",
-   "subject": "p10",
+   "subject": "p08",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -453,17 +453,17 @@
   {
    "id": 46,
    "scope": "prospect",
-   "subject": "p11",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p03",
+   "key": "fit",
+   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 53, budget 450; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 47,
    "scope": "prospect",
-   "subject": "p12",
+   "subject": "p09",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -473,17 +473,17 @@
   {
    "id": 48,
    "scope": "prospect",
-   "subject": "p13",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p04",
+   "key": "fit",
+   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 55, budget 450; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 49,
    "scope": "prospect",
-   "subject": "p14",
+   "subject": "p10",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -493,17 +493,17 @@
   {
    "id": 50,
    "scope": "prospect",
-   "subject": "p15",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p05",
+   "key": "fit",
+   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 8, budget 450; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 51,
    "scope": "prospect",
-   "subject": "p16",
+   "subject": "p11",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -513,27 +513,27 @@
   {
    "id": 52,
    "scope": "prospect",
-   "subject": "p17",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p06",
+   "key": "fit",
+   "value": "{\"fit\": \"poor\", \"why\": \"backlog 1, budget 200; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 53,
    "scope": "prospect",
-   "subject": "p18",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p06",
+   "key": "stage",
+   "value": "\"not_a_fit\"",
+   "source": "backlog 1, budget 200; fit signs: well-specified small changes + a reviewer",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 54,
    "scope": "prospect",
-   "subject": "p19",
+   "subject": "p12",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -543,17 +543,17 @@
   {
    "id": 55,
    "scope": "prospect",
-   "subject": "p20",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p07",
+   "key": "fit",
+   "value": "{\"fit\": \"good\", \"why\": \"backlog 46, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 56,
    "scope": "prospect",
-   "subject": "p21",
+   "subject": "p13",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -563,17 +563,17 @@
   {
    "id": 57,
    "scope": "prospect",
-   "subject": "p22",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p08",
+   "key": "fit",
+   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 44, budget 450; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 58,
    "scope": "prospect",
-   "subject": "p23",
+   "subject": "p14",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -583,17 +583,17 @@
   {
    "id": 59,
    "scope": "prospect",
-   "subject": "p24",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p09",
+   "key": "fit",
+   "value": "{\"fit\": \"good\", \"why\": \"backlog 31, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 60,
    "scope": "prospect",
-   "subject": "p25",
+   "subject": "p15",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -603,17 +603,17 @@
   {
    "id": 61,
    "scope": "prospect",
-   "subject": "p26",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p10",
+   "key": "fit",
+   "value": "{\"fit\": \"good\", \"why\": \"backlog 44, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 62,
    "scope": "prospect",
-   "subject": "p27",
+   "subject": "p16",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -623,17 +623,17 @@
   {
    "id": 63,
    "scope": "prospect",
-   "subject": "p28",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p11",
+   "key": "fit",
+   "value": "{\"fit\": \"poor\", \"why\": \"backlog 1, budget 200; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 64,
    "scope": "prospect",
-   "subject": "p29",
+   "subject": "p17",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -643,165 +643,15 @@
   {
    "id": 65,
    "scope": "prospect",
-   "subject": "p30",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p11",
+   "key": "stage",
+   "value": "\"not_a_fit\"",
+   "source": "backlog 1, budget 200; fit signs: well-specified small changes + a reviewer",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 66,
-   "scope": "prospect",
-   "subject": "p31",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 67,
-   "scope": "prospect",
-   "subject": "p32",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 68,
-   "scope": "prospect",
-   "subject": "p01",
-   "key": "fit",
-   "value": "{\"fit\": \"good\", \"why\": \"backlog 57, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 69,
-   "scope": "prospect",
-   "subject": "p02",
-   "key": "fit",
-   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 34, budget 450; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 70,
-   "scope": "prospect",
-   "subject": "p03",
-   "key": "fit",
-   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 53, budget 450; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 71,
-   "scope": "prospect",
-   "subject": "p04",
-   "key": "fit",
-   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 55, budget 450; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 72,
-   "scope": "prospect",
-   "subject": "p05",
-   "key": "fit",
-   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 8, budget 450; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 73,
-   "scope": "prospect",
-   "subject": "p06",
-   "key": "fit",
-   "value": "{\"fit\": \"poor\", \"why\": \"backlog 1, budget 200; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 74,
-   "scope": "prospect",
-   "subject": "p06",
-   "key": "stage",
-   "value": "\"not_a_fit\"",
-   "source": "backlog 1, budget 200; fit signs: well-specified small changes + a reviewer",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 75,
-   "scope": "prospect",
-   "subject": "p07",
-   "key": "fit",
-   "value": "{\"fit\": \"good\", \"why\": \"backlog 46, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 76,
-   "scope": "prospect",
-   "subject": "p08",
-   "key": "fit",
-   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 44, budget 450; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 77,
-   "scope": "prospect",
-   "subject": "p09",
-   "key": "fit",
-   "value": "{\"fit\": \"good\", \"why\": \"backlog 31, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 78,
-   "scope": "prospect",
-   "subject": "p10",
-   "key": "fit",
-   "value": "{\"fit\": \"good\", \"why\": \"backlog 44, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 79,
-   "scope": "prospect",
-   "subject": "p11",
-   "key": "fit",
-   "value": "{\"fit\": \"poor\", \"why\": \"backlog 1, budget 200; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 80,
-   "scope": "prospect",
-   "subject": "p11",
-   "key": "stage",
-   "value": "\"not_a_fit\"",
-   "source": "backlog 1, budget 200; fit signs: well-specified small changes + a reviewer",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 81,
    "scope": "prospect",
    "subject": "p12",
    "key": "fit",
@@ -811,7 +661,17 @@
    "superseded_by": null
   },
   {
-   "id": 82,
+   "id": 67,
+   "scope": "prospect",
+   "subject": "p18",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 68,
    "scope": "prospect",
    "subject": "p13",
    "key": "fit",
@@ -821,7 +681,17 @@
    "superseded_by": null
   },
   {
-   "id": 83,
+   "id": 69,
+   "scope": "prospect",
+   "subject": "p19",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 70,
    "scope": "prospect",
    "subject": "p14",
    "key": "fit",
@@ -831,7 +701,17 @@
    "superseded_by": null
   },
   {
-   "id": 84,
+   "id": 71,
+   "scope": "prospect",
+   "subject": "p20",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 72,
    "scope": "prospect",
    "subject": "p15",
    "key": "fit",
@@ -841,7 +721,17 @@
    "superseded_by": null
   },
   {
-   "id": 85,
+   "id": 73,
+   "scope": "prospect",
+   "subject": "p21",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 74,
    "scope": "prospect",
    "subject": "p16",
    "key": "fit",
@@ -851,7 +741,17 @@
    "superseded_by": null
   },
   {
-   "id": 86,
+   "id": 75,
+   "scope": "prospect",
+   "subject": "p22",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 76,
    "scope": "prospect",
    "subject": "p17",
    "key": "fit",
@@ -861,7 +761,17 @@
    "superseded_by": null
   },
   {
-   "id": 87,
+   "id": 77,
+   "scope": "prospect",
+   "subject": "p23",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 78,
    "scope": "prospect",
    "subject": "p18",
    "key": "fit",
@@ -871,7 +781,17 @@
    "superseded_by": null
   },
   {
-   "id": 88,
+   "id": 79,
+   "scope": "prospect",
+   "subject": "p24",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 80,
    "scope": "prospect",
    "subject": "p18",
    "key": "stage",
@@ -881,7 +801,17 @@
    "superseded_by": null
   },
   {
-   "id": 89,
+   "id": 81,
+   "scope": "prospect",
+   "subject": "p25",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 82,
    "scope": "prospect",
    "subject": "p19",
    "key": "fit",
@@ -891,7 +821,17 @@
    "superseded_by": null
   },
   {
-   "id": 90,
+   "id": 83,
+   "scope": "prospect",
+   "subject": "p26",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 84,
    "scope": "prospect",
    "subject": "p20",
    "key": "fit",
@@ -901,7 +841,17 @@
    "superseded_by": null
   },
   {
-   "id": 91,
+   "id": 85,
+   "scope": "prospect",
+   "subject": "p27",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 86,
    "scope": "prospect",
    "subject": "p21",
    "key": "fit",
@@ -911,7 +861,17 @@
    "superseded_by": null
   },
   {
-   "id": 92,
+   "id": 87,
+   "scope": "prospect",
+   "subject": "p28",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 88,
    "scope": "prospect",
    "subject": "p22",
    "key": "fit",
@@ -921,7 +881,7 @@
    "superseded_by": null
   },
   {
-   "id": 93,
+   "id": 89,
    "scope": "prospect",
    "subject": "p22",
    "key": "stage",
@@ -931,7 +891,17 @@
    "superseded_by": null
   },
   {
-   "id": 94,
+   "id": 90,
+   "scope": "prospect",
+   "subject": "p29",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 91,
    "scope": "prospect",
    "subject": "p23",
    "key": "fit",
@@ -941,7 +911,17 @@
    "superseded_by": null
   },
   {
-   "id": 95,
+   "id": 92,
+   "scope": "prospect",
+   "subject": "p30",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 93,
    "scope": "prospect",
    "subject": "p24",
    "key": "fit",
@@ -951,12 +931,32 @@
    "superseded_by": null
   },
   {
-   "id": 96,
+   "id": 94,
+   "scope": "prospect",
+   "subject": "p31",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 95,
    "scope": "prospect",
    "subject": "p25",
    "key": "fit",
    "value": "{\"fit\": \"maybe\", \"why\": \"backlog 11, budget 9000; fit signs: well-specified small changes + a reviewer\"}",
    "source": "research agent (rules in code)",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 96,
+   "scope": "prospect",
+   "subject": "p32",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
@@ -4055,7 +4055,7 @@
    "scope": "prospect",
    "subject": "p19",
    "key": "msg:out:status:p19:HX-2207:accepted",
-   "value": "{\"subject\": \"Your pilot\", \"body\": \"The owner approved your pilot and I have placed the order (reference HX-2207). I'll write when its status changes.\", \"used\": {\"claims\": [], \"prices\": [], \"versions\": {\"owner\": 1, \"product:backlog-triage-report\": 1, \"product:delivery-harness\": 1}}}",
+   "value": "{\"subject\": \"Your pilot\", \"body\": \"The owner approved your pilot and I have placed the order (reference HX-2207): Delivery harness (verified changes as a service), to start in week 2, at $1,800. I'll write when its status changes.\", \"used\": {\"claims\": [], \"prices\": [{\"key\": \"delivery-harness.pilot_5_changes\", \"value\": 1800}], \"versions\": {\"owner\": 1, \"product:backlog-triage-report\": 1, \"product:delivery-harness\": 1}}}",
    "source": "sent status:p19:HX-2207:accepted",
    "at": "2027-01-15T16:00:00Z",
    "superseded_by": null
@@ -4065,7 +4065,7 @@
    "scope": "system",
    "subject": "",
    "key": "sent:p19:status:p19:HX-2207:accepted",
-   "value": "{\"at\": \"2027-01-15T16:00:00Z\", \"claims\": [], \"prices\": []}",
+   "value": "{\"at\": \"2027-01-15T16:00:00Z\", \"claims\": [], \"prices\": [{\"key\": \"delivery-harness.pilot_5_changes\", \"value\": 1800}]}",
    "source": "outbox",
    "at": "2027-01-15T16:00:00Z",
    "superseded_by": null

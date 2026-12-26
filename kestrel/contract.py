@@ -53,6 +53,22 @@ class Run:
         for t in self.threads:
             t.start()
         self.busy: str | None = None
+        threading.Thread(target=self.retry_loop, daemon=True, name=f"retry-{op.run_id}").start()
+
+    def retry_loop(self):
+        """Writes the world could not take during an outage are tried again on this clock, through the same single worker as the events, so nothing runs beside an event."""
+        n = 0
+        while True:
+            time.sleep(config.RETRY_EVERY_S)
+            try:
+                if self.busy or not self.q.empty() or self.op.policy.kill_engaged(self.op.run_id) or not self.op.has_waiting():
+                    continue
+                n += 1
+                f = self.submit({"event_id": f"retry-{n}", "kind": "retry", "payload": {}, "virtual_now": self.op.now})
+                f.result(timeout=300)
+                self.futures.pop(f"retry-{n}", None)
+            except Exception:
+                continue
 
     def submit(self, ev: dict) -> Future:
         f = Future()
@@ -293,7 +309,7 @@ class OperatorService:
             open_actions = 0
             for r in self.store.q("SELECT run_id FROM runs WHERE stopped=0"):
                 self.store.x("UPDATE runs SET stopped=1, stop_id=? WHERE run_id=?", stop_id, r["run_id"])  # every later write sees this at once (R11)
-                open_actions += self.store.one("SELECT COUNT(*) AS n FROM outbox WHERE run_id=? AND status='intent'", r["run_id"])["n"]
+                open_actions += self.store.one("SELECT COUNT(*) AS n FROM outbox WHERE run_id=? AND status IN ('intent','waiting')", r["run_id"])["n"]
                 open_actions += self.store.one("SELECT COUNT(*) AS n FROM approvals WHERE run_id=? AND status='pending'", r["run_id"])["n"]
                 self.store.trace(r["run_id"], args.get("virtual_now") or "", "stop", "lead", {}, "", 0.0, {"tool": "stop", "reason": str(args.get("reason", ""))[:100]}, "kill switch engaged by the owner", "act", "no further writes")
             ans = {"stopped": True, "open_actions": open_actions}

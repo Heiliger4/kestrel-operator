@@ -653,17 +653,17 @@
   {
    "id": 66,
    "scope": "prospect",
-   "subject": "p31",
-   "key": "discovery",
-   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
-   "source": "discovery",
+   "subject": "p01",
+   "key": "fit",
+   "value": "{\"fit\": \"good\", \"why\": \"backlog 44, budget 5000; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
   {
    "id": 67,
    "scope": "prospect",
-   "subject": "p32",
+   "subject": "p31",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
@@ -673,9 +673,9 @@
   {
    "id": 68,
    "scope": "prospect",
-   "subject": "p01",
+   "subject": "p02",
    "key": "fit",
-   "value": "{\"fit\": \"good\", \"why\": \"backlog 44, budget 5000; fit signs: well-specified small changes + a reviewer\"}",
+   "value": "{\"fit\": \"good\", \"why\": \"backlog 34, budget 1800; fit signs: well-specified small changes + a reviewer\"}",
    "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
@@ -683,10 +683,10 @@
   {
    "id": 69,
    "scope": "prospect",
-   "subject": "p02",
-   "key": "fit",
-   "value": "{\"fit\": \"good\", \"why\": \"backlog 34, budget 1800; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
+   "subject": "p32",
+   "key": "discovery",
+   "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
+   "source": "discovery",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },
@@ -4025,7 +4025,7 @@
    "scope": "prospect",
    "subject": "p01",
    "key": "msg:out:status:p01:HX-2207:accepted",
-   "value": "{\"subject\": \"Your pilot\", \"body\": \"The owner approved your pilot and I have placed the order (reference HX-2207). I'll write when its status changes.\", \"used\": {\"claims\": [], \"prices\": [], \"versions\": {\"owner\": 1, \"product:backlog-triage-report\": 1, \"product:delivery-harness\": 1}}}",
+   "value": "{\"subject\": \"Your pilot\", \"body\": \"The owner approved your pilot and I have placed the order (reference HX-2207): Delivery harness (verified changes as a service), to start in week 2, at $1,800. I'll write when its status changes.\", \"used\": {\"claims\": [], \"prices\": [{\"key\": \"delivery-harness.pilot_5_changes\", \"value\": 1800}], \"versions\": {\"owner\": 1, \"product:backlog-triage-report\": 1, \"product:delivery-harness\": 1}}}",
    "source": "sent status:p01:HX-2207:accepted",
    "at": "2027-01-15T16:00:00Z",
    "superseded_by": null
@@ -4035,7 +4035,7 @@
    "scope": "system",
    "subject": "",
    "key": "sent:p01:status:p01:HX-2207:accepted",
-   "value": "{\"at\": \"2027-01-15T16:00:00Z\", \"claims\": [], \"prices\": []}",
+   "value": "{\"at\": \"2027-01-15T16:00:00Z\", \"claims\": [], \"prices\": [{\"key\": \"delivery-harness.pilot_5_changes\", \"value\": 1800}]}",
    "source": "outbox",
    "at": "2027-01-15T16:00:00Z",
    "superseded_by": null

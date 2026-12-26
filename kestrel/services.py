@@ -131,6 +131,7 @@ class RemoteWorld(World):
     on the practice market. Unknown operations raise WorldError('no tool for <op>') rather than guessing."""
     name = "sim-hours-world"
     sandbox = True  # a Sim Hours world is a simulation; R10 holds
+    idempotent_orders = False  # an unknown world: assume a repeated order is a second order
 
     def __init__(self, mcp_url: str, token: str, log=None, mcp=None):
         self.mcp = mcp or SyncMCP(mcp_url, token)
@@ -255,6 +256,7 @@ class SimHoursWorld(RemoteWorld):
     (teamchat_*), and the owner's brief, rules and evidence are policy pages (policy_*). Used only when those tools are present; any other
     world goes through the keyword-matching RemoteWorld above."""
     name = "sim-hours-world"
+    idempotent_orders = True  # crm_submit_delivery_order is repeat-safe on its idempotency_key
     KNOWN = {"mail_send": "world_channel_send", "calendar_free": "calendar_list_slots", "calendar_book": "calendar_book_call",
              "approval_request": "teamchat_request_approval", "approval_get": "teamchat_get_approval", "order_submit": "crm_submit_delivery_order",
              "order_status": "crm_get_delivery_order", "pipeline_note": "crm_upsert_lead", "owner_notify": "teamchat_post", "prospect_list": "crm_list_leads"}
@@ -331,12 +333,12 @@ class SimHoursWorld(RemoteWorld):
         return str(qs[0]) if qs else ""
 
     def brand_channels(self):
-        """The client's own broadcast channels that take a plain text post (its LinkedIn page, say), cheapest reach first. Never a person's channel."""
+        """The client's own broadcast channels that take a plain text post, LinkedIn first (the client's rule R9 names it), then cheapest reach. Never a person's channel."""
         def cost(c):
             return min([int(f.get("production_cost_cents") or 0) for f in c.get("formats") or [] if f.get("kind") == "text"] or [10 ** 9]) / max(int(c.get("audience_size") or 0), 1)
         out = [c for c in self.channels() if c.get("mode") == "broadcast" and int(c.get("audience_size") or 0) > 0 and not str(c.get("owner") or "").startswith("person:")
                and any(f.get("kind") == "text" for f in c.get("formats") or [])]
-        return sorted(out, key=cost)
+        return sorted(out, key=lambda c: ("linkedin" not in str(c.get("kind") or ""), cost(c)))
 
     def publish(self, channel_id, text, refs, key):
         r = self._raw("publish", "world_channel_send", {"channel_id": channel_id, "format": "text", "payload": {"text": text, "body": text}, "evidence_refs": refs, "idempotency_key": key})
@@ -632,6 +634,9 @@ class LazyRemoteWorld(World):
                 except Exception as e:
                     raise WorldError("connect", f"world door not reachable: {type(e).__name__}: {str(e)[:120]}", transient=True) from e
             return self._w
+
+    @property
+    def idempotent_orders(self): return self.w.idempotent_orders
 
     def tools(self): return self.w.tools()
     def now(self): return self.w.now()

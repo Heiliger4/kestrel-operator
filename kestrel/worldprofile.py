@@ -111,7 +111,7 @@ def build_product(p: dict, evidence: list[tuple[str, str]], limits: list[str], v
                      "for_whom": "B2B engineering teams with a real backlog of changes",
                      "fit_signs": ["a B2B engineering team", "a backlog of well-specified changes", "a named person who can accept the work"]},
         "offer": {"unit": "report" if is_report else "pilot", "prices": prices,
-                  "pilot_terms": ("A paid pilot at the price in force; start dates are confirmed by the owner first." if not is_report else "A monthly digest at the price in force; the owner confirms terms first."),
+                  "pilot_terms": ("A paid pilot at the price in force, starting in a week the ops lead allows." if not is_report else "A monthly digest at the price in force; the owner confirms terms first."),
                   "approved_discounts": []},
         "evidence": evidence_entries(evidence) if not is_report else evidence_entries([e for e in evidence if e[0] in ("ev-audit-log", "ev-case-study-saas")]) or evidence_entries(evidence[:1]),
         "limits": limits,

@@ -118,7 +118,10 @@ class Executor:
         result = run()
         self.store.trace(self.run_id, self.now, self.trigger, agent_id, ctx.get("_sizes", {}), ctx.get("_model", ""), ctx.get("_usd", 0.0), action, d.reason, d.tier, json.dumps(result, default=str)[:300])
         routine = tool in ("reply_to_prospect", "send_message", "update_customer", "propose_call") and self.policy.world_rules()  # routine messages are in the trace, not in the owner's approvals channel, where they would bury real requests
-        if d.tier == "act_and_notify" and not routine:
+        not_placed = tool == "place_pilot_order" and isinstance(result, dict) and result.get("status") != "ordered"  # "ordered now" is only said of an order that is in
+        if not_placed and result.get("status") == "waiting":
+            self.notify_owner(f"{ctx.get('prospect')}: ready to order, but the order system is down. Nothing is ordered yet; I keep trying and will tell you when it is in.", okey("notify", self.run_id, "order-waiting", ctx.get("prospect")))
+        if d.tier == "act_and_notify" and not routine and not not_placed and not ctx.get("held"):
             self.notify_owner(f"[{agent_id}] {tool} for {ctx.get('prospect') or 'business'}: {d.reason}", okey("notify", self.run_id, agent_id, tool, ctx.get("prospect"), ctx.get("logical_key")))
         return result
 
@@ -159,8 +162,19 @@ class Executor:
     def notify_owner(self, text: str, key: str):
         try:
             self.with_retry("owner_notify", lambda: self.world.owner_notify(text, key))
-        except WorldError:
-            pass
+        except WorldError as e:
+            self.wait_for(e, "owner_note", "", key, {"text": text})
+
+    # ------------------------------------------------------------ writes the world could not take (an outage longer than a few seconds)
+    def wait_for(self, e: WorldError, kind: str, pid: str, what: str, payload: dict) -> bool:
+        """Write down a repeat-safe write that met an outage, so it is tried again until it goes through. Returns False when waiting would not help."""
+        if not e.transient:
+            return False
+        key = okey(self.run_id, "wait", kind, pid, what)
+        self.store.outbox_intent(key, self.run_id, kind, pid, {**payload, "at": self.now})
+        self.store.x("UPDATE outbox SET status='waiting', payload=?, updated=? WHERE key=?", json.dumps({**payload, "at": self.now}), time.time(), key)
+        self.store.trace(self.run_id, self.now, self.trigger, "lead", {}, "none", 0.0, {"tool": "wait_for_world", "kind": kind, "prospect": pid}, str(e)[:120], "act", "kept; tried again until the world takes it")
+        return True
 
     # ------------------------------------------------------------ retries that keep the same key
     def with_retry(self, op: str, fn):
@@ -233,8 +247,8 @@ class Executor:
                 self.store.outbox_mark(key, "done", str(sent.get("message_id") or "found"))
                 self.after_send(prospect, subject, text, logical_key, reply_to_inbound, used)
                 return {"status": "sent_after_lost_answer", "key": key}
-            self.store.outbox_mark(key, "intent")
-            return {"status": "failed", "reason": str(e)[:200], "key": key, "will_retry": True}
+            self.store.outbox_mark(key, "intent" if e.transient else "failed")
+            return {"status": "failed", "reason": str(e)[:200], "key": key, "will_retry": e.transient}
         self.store.outbox_mark(key, "done", str(r.get("message_id") or r.get("id") or ""))
         self.after_send(prospect, subject, text, logical_key, reply_to_inbound, used, recipient=str(r.get("person") or ""))
         return {"status": "sent", "key": key, "claims": [c["claim_id"] for c in used["claims"]], "prices": [p["key"] for p in used["prices"]], "versions": used["versions"]}
@@ -246,8 +260,8 @@ class Executor:
         if prospect["stage"] == "new":  # the CRM learns that we made contact (its stage machine needs it before a call or a proposal)
             try:
                 self.with_retry("pipeline_note", lambda: self.world.pipeline_note(pid, "contacted", "first message sent", okey(self.run_id, "pipe", pid, "contacted")))
-            except WorldError:
-                pass
+            except WorldError as e:
+                self.wait_for(e, "crm_stage", pid, "", {"note": "first message sent"})
         self.mem.write(self.run_id, "prospect", pid, f"msg:out:{logical_key}", {"subject": subject, "body": text[:600], "used": used}, f"sent {logical_key}", self.now)
         self.mem.write(self.run_id, "system", "", f"sent:{pid}:{logical_key}", {"at": self.now, "claims": [c["claim_id"] for c in used.get("claims", [])], "prices": used.get("prices", [])}, "outbox", self.now)
         self.monitor.audit_after_send(pid, recipient)

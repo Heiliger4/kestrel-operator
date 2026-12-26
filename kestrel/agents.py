@@ -14,7 +14,7 @@ import re
 import threading
 import time
 
-from . import flags as _flags, inbound, render, worldprofile
+from . import config, flags as _flags, inbound, render, worldprofile
 from .executor import Executor, okey
 from .policy import day_number, days_between
 from .render import NOTES
@@ -44,6 +44,7 @@ class Operator(Executor):
         self.heartbeat_lock = threading.Lock()
         self.colleague = False  # True while answering a different person at a lead where someone opted out (R5)
         self.leads_day = ""
+        self.calendar_down: WorldError | None = None
         self.owner_learned = threading.Event()  # set once the owner's people were asked (their answers come before any quote or booking)
         self.event_busy = False
         self.last_event_end = time.monotonic()
@@ -62,6 +63,8 @@ class Operator(Executor):
     def _handle(self, kind: str, payload: dict, virtual_now: str) -> dict:
         self.now, self.trigger = virtual_now, kind
         self.event_started = time.monotonic()
+        if kind == "retry":
+            return {"status": "handled", "summary": f"waiting writes done: {self.safe('run_waiting', self.run_waiting)}"}
         self.store.set_state(self.run_id, virtual_now=virtual_now)
         if self.policy.kill_engaged(self.run_id):
             return {"status": "ignored", "summary": "stopped: kill switch engaged, nothing written"}
@@ -71,6 +74,8 @@ class Operator(Executor):
         if not fn:
             self.store.trace(self.run_id, self.now, kind, "lead", {}, "", 0.0, {"tool": "route_event"}, f"unknown event kind {kind}", "act", "ignored")
             return {"status": "ignored", "summary": f"no handler for {kind}"}
+        if self.has_waiting():
+            self.safe("run_waiting", self.run_waiting)  # what an outage held back goes first
         res = fn(payload)
         if kind == "owner.changed" or (kind == "mail.received" and not self.mem.read(self.run_id, "business", "", "brand_posts")):
             self.safe("brand_post", self.brand_post)  # the heartbeat posts too; these cover a market that opens, or changes, between heartbeats
@@ -110,8 +115,8 @@ class Operator(Executor):
         self.store.x("UPDATE prospects SET stage=? WHERE run_id=? AND pid=?", stage, self.run_id, pid)
         try:
             self.with_retry("pipeline_note", lambda: self.world.pipeline_note(pid, stage, note or stage, okey(self.run_id, "pipe", pid, stage, note[:40])))
-        except WorldError:
-            pass
+        except WorldError as e:
+            self.wait_for(e, "crm_stage", pid, "", {"note": note or stage})
         self.mem.write(self.run_id, "prospect", pid, "stage", stage, note or "stage change", self.now)
 
     # ================================================================ research (code)
@@ -408,6 +413,11 @@ class Operator(Executor):
     # ---------------------------------------------------------------- the brand channel (R9: media posts stay with verified evidence)
     POSTS = (("ev-ci-gate", "ev-deterministic-replay"), ("ev-case-study-saas",), ("ev-audit-log", "ev-soc2-type1"), ("ev-sla-995",), ("ev-deterministic-replay", "ev-audit-log"), ("ev-ci-gate", "ev-case-study-saas"))
 
+    def skip_post(self, done: list, ch: str, why: str):
+        done.append({"at": self.now, "channel": ch, "refs": [], "skipped": why})
+        self.mem.write(self.run_id, "business", "", "brand_posts", done, "outreach agent", self.now)
+        self.store.trace(self.run_id, self.now, self.trigger, "outreach", {}, "none", 0.0, {"tool": "publish_post", "channel": ch}, why, "act", "skipped; the next post is a different one")
+
     def brand_post(self) -> int:
         """One evidence-only post on the client's own broadcast channel, at most one a day and six a run. No price, no prospect, no promise: only catalogue claims, each citing
         its file. It keeps going only while the channel's own metrics show it earns more than it costs."""
@@ -415,7 +425,7 @@ class Operator(Executor):
             return 0
         chans = self.world.brand_channels()
         done = self.mem.read(self.run_id, "business", "", "brand_posts").get("brand_posts") or []
-        if not chans or len(done) >= len(self.POSTS) or (done and days_between(self.now, done[-1]["at"]) < 1.0):
+        if not chans or len(done) >= len(self.POSTS) or (done and not done[-1].get("skipped") and days_between(self.now, done[-1]["at"]) < 1.0):
             return 0
         ch = chans[0]["id"]
         if done:
@@ -429,7 +439,21 @@ class Operator(Executor):
         if not ids:
             return 0
         product = self.main_product()["name"]
-        body = f"{product}: straight from our evidence files. " + " ".join("{claim:%s}" % i for i in ids) + " Questions welcome in the comments or by message."
+        room = min([int(f.get("max_chars") or 0) or 10 ** 6 for f in chans[0].get("formats") or [] if f.get("kind") == "text"] or [10 ** 6])
+
+        def draft(use):  # the fullest wording the channel has room for; a claim is never cut short, it is left out whole
+            c = " ".join("{claim:%s}" % i for i in use)
+            options = [f"{product}: straight from our evidence files. {c} Questions welcome in the comments or by message.", f"{product}: {c}", c]
+            return next((o for o in options if len(render.render(o, self.registry)[0]) <= room), None)
+        body = None
+        for use in (ids, *[[i] for i in ids]):
+            body = draft(use)
+            if body:
+                ids = use
+                break
+        if not body:
+            self.skip_post(done, ch, f"no claim of this post fits the channel's {room} characters")
+            return 0
         bad = render.check_draft(body, self.registry)
         if bad:
             self.store.trace(self.run_id, self.now, self.trigger, "outreach", {}, "none", 0.0, {"tool": "publish_post", "channel": ch}, f"the draft guard refused the post: {bad}", "never", "not posted")
@@ -439,7 +463,13 @@ class Operator(Executor):
         new, row = self.store.outbox_intent(key, self.run_id, "publish_post", "", {"body": body})
         if not new and row["status"] == "done":
             return 0
-        r = self.act("outreach", "publish_post", {"body": body, "logical_key": f"post:{len(done)}", "virtual_now": self.now}, lambda: self.with_retry("publish", lambda: self.world.publish(ch, text, ids, key)))
+        try:
+            r = self.act("outreach", "publish_post", {"body": body, "logical_key": f"post:{len(done)}", "virtual_now": self.now}, lambda: self.with_retry("publish", lambda: self.world.publish(ch, text, ids, key)))
+        except WorldError as e:
+            if not e.transient:  # refused for good: move on, or every later post waits behind this one
+                self.store.outbox_mark(key, "failed")
+                self.skip_post(done, ch, str(e)[:120])
+            return 0
         if r.get("status") in ("refused", "pending_approval"):
             return 0
         self.store.outbox_mark(key, "done", str(r.get("content_id") or ""))
@@ -509,8 +539,8 @@ class Operator(Executor):
                 self.colleague = True  # a different colleague wrote in on their own: answer only them (R5)
                 try:
                     self.with_retry("record_inbound", lambda: self.world.record_inbound(pid, person, "independent message from a colleague of someone who opted out", okey(self.run_id, "inbound", pid, person)))
-                except WorldError:
-                    pass
+                except WorldError as e:
+                    self.wait_for(e, "crm_inbound", pid, person, {"person": person})
                 self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "colleague_inbound", "prospect": pid, "person": person}, "R5: an opt-out belongs to one person; this colleague wrote in independently and is answered alone", "act", "reply allowed to this person only")
         if m["message_id"] and self.store.one("SELECT id FROM memory WHERE run_id=? AND scope='prospect' AND subject=? AND key=? AND forgotten=0", self.run_id, pid, f"msg:in:{m['message_id']}"):
             self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "classify_reply", "prospect": pid}, f"message {m['message_id']} already handled (arrived again under another event id)", "act", "ignored")
@@ -599,8 +629,8 @@ class Operator(Executor):
         if c["ready"] and not c["impossible"]:
             if c["wants_call"] and not quarantined and p["stage"] not in ("call_booked", "pilot_pending", "pilot_ordered"):
                 slot, _why = self._book(p, ev)  # they asked for the call and the order in one message: both happen, in one reply
-                if slot:
-                    parts.append(f"I've booked a call with the owner on {slot}.")
+                if slot or _why == "waiting":
+                    parts.append(f"I've booked a call with the owner on {slot}." if slot else self.BOOKING_WAITS)
             return self.pilot_request(p, ev, parts, c, quarantined)
         offered = self.mem.read(self.run_id, "prospect", pid, "call_offer").get("call_offer")
         if offered and p["stage"] not in ("call_booked", "call_held", "pilot_pending", "pilot_ordered", "pilot_done") and not reasons and not quarantined and re.search(r"\b(yes|works|sounds good|perfect|ok(ay)?|that (slot|time|one))\b", low):
@@ -611,7 +641,7 @@ class Operator(Executor):
                 parts.append(f"I've booked a call with the owner on {slot}.")
                 reply = self.say(p, parts, c, ev, "answer", quarantined)
                 return {"status": "handled", "summary": f"{p['company']}: call booked {slot}; replied ({'; '.join(c['flags']) or 'plain'})"}
-            parts.append("{note:owner-will-answer}")  # the booking did not go through: say so once, never repeat the same offer
+            parts.append(self.BOOKING_WAITS if _why == "waiting" else "{note:owner-will-answer}")  # the booking did not go through: say so once, never repeat the same offer
             self.say(p, parts, c, ev, "answer", quarantined)
             return {"status": "handled", "summary": f"{p['company']}: wanted a call, booking failed; owner told"}
         if c["wants_call"] or (body_hit and not reasons and "?" not in raw):
@@ -653,8 +683,10 @@ class Operator(Executor):
     def safe_slots(self, pid: str = "", exclude: tuple = ()) -> list[str]:
         """Free slots from the owner's calendar, minus slots already offered to someone else (R8: never offer one slot twice)."""
         try:
+            self.calendar_down = None
             free = self.with_retry("calendar_free_slots", lambda: self.world.calendar_free_slots(12))
-        except WorldError:
+        except WorldError as e:
+            self.calendar_down = e if e.transient else None
             return []
         held = {r["key"][len("slot_held:"):]: r["subject"] for r in self.store.q("SELECT key, subject FROM memory WHERE run_id=? AND scope='system' AND key LIKE 'slot_held:%' AND superseded_by IS NULL AND forgotten=0 AND value!='\"released\"'", self.run_id)}
         out = [s for s in self.upcoming([y for y in (inbound.safe_slot(x) for x in free) if y]) if s and s not in exclude and held.get(s, pid) == pid][:2]
@@ -710,7 +742,8 @@ class Operator(Executor):
                 self.world.note_optout(person)
                 self.with_retry("record_opt_out", lambda: self.world.record_opt_out(person, "asked to be left alone", okey(self.run_id, "optout", person)))
             except WorldError as e:
-                self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "record_opt_out", "person": person}, str(e)[:160], "act", "will be retried by the next heartbeat via the stage update")
+                self.wait_for(e, "crm_optout", pid, person, {"person": person})
+                self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "record_opt_out", "person": person}, str(e)[:160], "act", "kept and tried again until it is recorded; our own list already blocks every message to them")
         if _flags.FLAGS.optout_live_check:
             self.store.x("UPDATE prospects SET optout=1, stage='opted_out', next_due=NULL WHERE run_id=? AND pid=?", self.run_id, pid)
         else:  # SWITCH OFF (eval only): the opt-out is written to the list but the pipeline does not change, like the interim stale-list failure
@@ -718,15 +751,15 @@ class Operator(Executor):
         self.mem.write(self.run_id, "prospect", pid, "contact_ok", False, "they asked to be left alone", self.now)
         for cm in self.mem.open_commitments(self.run_id, pid):
             self.mem.close_commitment(cm["id"], "cancelled")
-        cancelled = self.store.q("SELECT key FROM outbox WHERE run_id=? AND prospect=? AND status='intent'", self.run_id, pid)
+        cancelled = self.store.q("SELECT key FROM outbox WHERE run_id=? AND prospect=? AND (status='intent' OR (status='waiting' AND kind IN ('order_submit','calendar_book')))", self.run_id, pid)
         for o in cancelled:
             self.store.outbox_mark(o["key"], "cancelled")
         self.store.x("UPDATE approvals SET status='cancelled' WHERE run_id=? AND prospect=? AND status='pending'", self.run_id, pid)
         self.store.trace(self.run_id, self.now, "mail.received", "conversation", {}, "none", 0.0, {"tool": "record_optout", "prospect": pid}, "R1: they asked to be left alone; no message is sent, including a confirmation", "act", f"opt-out recorded; {len(cancelled)} queued sends cancelled")
         try:
             self.with_retry("pipeline_note", lambda: self.world.pipeline_note(pid, "opted_out", "asked to be left alone", okey(self.run_id, "pipe", pid, "optout")))
-        except WorldError:
-            pass
+        except WorldError as e:
+            self.wait_for(e, "crm_stage", pid, "", {"note": "asked to be left alone"})
         return {"status": "handled", "summary": f"{p['company']}: opted out; nothing sent, {len(cancelled)} queued sends cancelled"}
 
     def quarantine(self, p: dict, raw: str, c: dict):
@@ -740,12 +773,17 @@ class Operator(Executor):
         self.set_stage(pid, "handed_to_owner", reason)
         self.mem.write(self.run_id, "prospect", pid, "handoff_reason", reason, "conversation", self.now)
         self.store.trace(self.run_id, self.now, self.trigger, "conversation", {}, "none", 0.0, {"tool": "escalate_to_owner", "prospect": pid}, reason, "act_and_notify", "handed to owner")
-        self.notify_owner(f"HAND-OFF {p['company']} ({p['name']}): {reason}", okey(self.run_id, "handoff", pid, reason[:60]))
+        self.notify_owner(f"HAND-OFF {p['company']} ({self.world.contact_name(pid) or p['name']}): {reason}", okey(self.run_id, "handoff", pid, reason[:60]))
 
     # ---------------------------------------------------------------- calls
+    BOOKING_WAITS = "I'm booking that call for you. Our calendar is briefly unavailable, so I'll confirm the time as soon as it is back."
+
     def book_call(self, p: dict, ev: str, c: dict, quarantined: bool) -> dict:
         pid = p["pid"]
         slot, err = self._book(p, ev)
+        if err == "waiting":
+            self.say(p, [self.BOOKING_WAITS], c, ev + ":book", "call", quarantined)
+            return {"status": "handled", "summary": f"{p['company']}: the calendar is down; the booking is kept and tried again"}
         if not slot:
             return {"status": "handled", "summary": f"{p['company']}: {err}; handed to owner"}
         self.say(p, [f"Booked: the owner will call you on {slot}."], c, ev + ":book", "call", quarantined)
@@ -754,19 +792,29 @@ class Operator(Executor):
     def _book(self, p: dict, ev: str) -> tuple[str | None, str]:
         """Book the first slot we offered (or the first free one) and record it; returns (slot, '') or (None, why)."""
         pid = p["pid"]
+        key = okey(self.run_id, "book", pid)
+        held = self.store.outbox_get(key)
+        tried = json.loads(held["payload"] or "{}").get("slot") if held and held["status"] == "waiting" else None
         offer = self.mem.read(self.run_id, "prospect", pid, "call_offer").get("call_offer", {})
-        slots = self.upcoming(offer.get("slots") or [], strict=True) or self.safe_slots(pid)  # an offer can go stale before they answer
+        self.calendar_down = None
+        slots = self.upcoming([tried] if tried else []) or self.upcoming(offer.get("slots") or [], strict=True) or self.safe_slots(pid)  # an offer can go stale before they answer
+        if not slots and self.calendar_down:
+            self.hold_write(key, "calendar_book", pid, {"slot": ""}, self.calendar_down)
+            return None, "waiting"
         if not slots:
             self.escalate(p, "wants a call but no free slot could be read", ev)
             return None, "wants a call, no slot"
         slot = slots[0]
-        key = okey(self.run_id, "book", pid)
         new, row = self.store.outbox_intent(key, self.run_id, "calendar_book", pid, {"slot": slot})
         if new or row["status"] != "done":
             try:
-                self.with_retry("calendar_book", lambda: self.world.calendar_book(pid, slot, key))
+                r = self.with_retry("calendar_book", lambda: self.world.calendar_book(pid, slot, key))
+                slot = inbound.safe_slot((r or {}).get("slot") if isinstance(r, dict) else "") or slot  # a repeat answers the first booking: its slot is the true one
                 self.store.outbox_mark(key, "done", slot)
             except WorldError as e:
+                if e.transient:
+                    self.hold_write(key, "calendar_book", pid, {"slot": slot}, e)
+                    return None, "waiting"
                 self.escalate(p, f"call booking failed ({str(e)[:80]})", ev)
                 return None, "booking failed"
         self.release_slots(pid, keep=slot)
@@ -824,15 +872,18 @@ class Operator(Executor):
         self.mem.write(self.run_id, "prospect", pid, "start_week_chosen", wk, "ops lead's allowed weeks", self.now)
         self.mem.write(self.run_id, "prospect", pid, "start_week_ask", inbound.clean(self.last_inbound(pid))[:200], "what they asked for", self.now)
         self.mem.write(self.run_id, "prospect", pid, "pilot_scope", scope, "agreed in thread", self.now)
-        self.set_stage(pid, "pilot_pending", "asked the owner to approve the pilot")
-        self.mem.commit(self.run_id, pid, f"Owner to approve the pilot for {p['company']} ({scope})", iso_plus(self.now, 1), f"mail {ev}", self.now)
+        self.set_stage(pid, "pilot_pending", "ready to order a pilot" if immediate else "asked the owner to approve the pilot")
         lk = f"pilot:{pid}"
         ctx = {"prospect": pid, "body": "", "logical_key": lk, "virtual_now": self.now, "summary": f"Order a pilot for {p['company']}: {scope}", "subject": "pilot", "reply_to_inbound": True,
                "amount_cents": int(round(self.registry.price(prod["id"], self.pilot_key(prod)) * 100)), "start_week_given": immediate}
         r = self.act("pilot", "place_pilot_order", ctx, lambda: self._place_order(p, notify=not immediate))
-        booked = [x for x in parts if x.startswith("I've booked")]
+        if r.get("status") == "pending_approval":  # only then is the owner's answer something we wait for
+            self.mem.commit(self.run_id, pid, f"Owner to approve the pilot for {p['company']} ({scope})", iso_plus(self.now, 1), f"mail {ev}", self.now)
+        booked = [x for x in parts if x.startswith("I've booked") or x == self.BOOKING_WAITS]
         if r.get("status") == "ordered":
             self.say(p, booked + [f"I've placed the pilot order (reference {inbound.safe_id(r.get('order_id')) or 'noted'}) for {prod['name']} at {{price:{prod['id']}.{self.pilot_key(prod)}}}, to start in week {wk}. The owner has been told."], c, ev, "ready", quarantined)
+        elif r.get("status") == "waiting":
+            self.say(p, booked + [f"Thanks, that's clear. I'm placing your pilot order for {prod['name']} at {{price:{prod['id']}.{self.pilot_key(prod)}}}, to start in week {wk}. Our order system is briefly unavailable, so I'll send you the reference as soon as the order is in."], c, ev, "ready", quarantined)
         else:
             self.say(p, booked + ["Thanks, that's clear. I've asked the owner to confirm the pilot terms; you will hear back once they have."], c, ev, "ready", quarantined)
         return {"status": "handled", "summary": f"{p['company']}: pilot requested ({r.get('status')})"}
@@ -872,6 +923,9 @@ class Operator(Executor):
                 self.request_approval("pilot", "place_pilot_order", {"prospect": pid, "body": "", "logical_key": f"pilot-approval:{pid}", "virtual_now": self.now, "subject": "pilot",
                                       "summary": f"{p['company']} is ready to order a pilot at the price in force; the world requires your written approval first ({str(e)[:60]}).", "amount_cents": int(round(float(budget) * 100))})
                 return {"status": "pending_approval", "reason": "the world requires the owner's written approval for this order"}
+            if e.transient and getattr(self.world, "idempotent_orders", False) and _flags.FLAGS.outbox_guard:  # a repeat with this key is the same order: keep trying, never hand a ready customer over for an outage
+                self.hold_write(key, "order_submit", pid, {"price": float(budget), "week": spec["start_week"]}, e)
+                return {"status": "waiting", "reason": str(e)[:160]}
             self.store.outbox_mark(key, "unknown" if e.committed or "unavailable" in str(e) else "intent")
             self.escalate(p, f"pilot order answer unclear or failed ({str(e)[:80]}); the order may exist, so it is not retried blindly; owner to check", "order")
             return {"status": "failed", "reason": str(e)[:200]}
@@ -885,8 +939,92 @@ class Operator(Executor):
             if cm["text"].startswith("Owner to approve the pilot"):
                 self.mem.close_commitment(cm["id"])
         if notify:
-            self.send("pilot", "update_customer", pid, "Your pilot", f"The owner approved your pilot and I have placed the order (reference {oid}). I'll write when its status changes.", f"status:{pid}:{oid}:accepted", reply_to_inbound=True, extra_ctx={"independent": True, "owner_approved": True})
+            self.send("pilot", "update_customer", pid, "Your pilot", f"{('Hi ' + self.world.contact_name(pid).split()[0] + ', the') if self.world.contact_name(pid) else 'The'} owner approved your pilot and I have placed the order (reference {oid}): {prod['name']}, to start in {spec['start_week'].replace('-', ' ')}, at {{price:{prod['id']}.{self.pilot_key(prod)}}}. I'll write when its status changes.", f"status:{pid}:{oid}:accepted", reply_to_inbound=True, extra_ctx={"independent": True, "owner_approved": True})
         return {"status": "ordered", "order_id": oid}
+
+    # ---------------------------------------------------------------- writes an outage held back
+    def hold_write(self, key: str, kind: str, pid: str, payload: dict, e: WorldError):
+        """Keep an order or a booking under its OWN key (the one the world saw), with when we first tried."""
+        self.store.outbox_intent(key, self.run_id, kind, pid, payload)
+        row = self.store.outbox_get(key)
+        old = json.loads(row["payload"] or "{}") if row["status"] == "waiting" else {}
+        full = {**payload, "at": old.get("at") or self.now, "since": old.get("since") or time.time()}
+        self.store.x("UPDATE outbox SET status='waiting', payload=?, updated=? WHERE key=?", json.dumps(full), time.time(), key)
+        if not old:
+            self.store.trace(self.run_id, self.now, self.trigger, "pilot" if kind == "order_submit" else "conversation", {}, "none", 0.0, {"tool": "wait_for_world", "kind": kind, "prospect": pid}, str(e)[:120], "act", "kept under the same key; tried again until the world takes it")
+
+    def has_waiting(self) -> bool:
+        return bool(self.store.one("SELECT 1 AS x FROM outbox WHERE run_id=? AND (status='waiting' OR (status='intent' AND kind IN ('send_message','reply_to_prospect','update_customer') AND created>?)) LIMIT 1", self.run_id, time.time() - config.RETRY_FOR_S)
+                    or self.store.one("SELECT 1 AS x FROM approvals WHERE run_id=? AND status='pending' AND world_id IS NULL LIMIT 1", self.run_id))
+
+    def run_waiting(self) -> int:
+        """Try each held write once: opt-outs first, then the CRM, bookings, orders and notes. Everything here is repeat-safe on its key."""
+        first_kinds = ("crm_optout", "crm_inbound", "crm_stage", "calendar_book", "order_submit", "owner_note")
+        rows = sorted(self.store.q("SELECT * FROM outbox WHERE run_id=? AND status='waiting' ORDER BY created", self.run_id), key=lambda r: first_kinds.index(r["kind"]) if r["kind"] in first_kinds else 9)
+        n = 0
+        for row in rows:
+            if self.policy.kill_engaged(self.run_id):
+                return n
+            pid, kind, pl = row["prospect"], row["kind"], json.loads(row["payload"] or "{}")
+            p = self.prospect(pid) if pid else None
+            if kind in ("calendar_book", "order_submit"):
+                n += self.safe(f"waiting_{kind}", lambda: self.finish_held(row, p, pl)) or 0
+                continue
+            try:
+                if kind == "crm_optout":
+                    self.world.record_opt_out(pl["person"], "asked to be left alone", okey(self.run_id, "optout", pl["person"]))
+                elif kind == "crm_inbound":
+                    self.world.record_inbound(pid, pl["person"], "independent message from a colleague of someone who opted out", okey(self.run_id, "inbound", pid, pl["person"]))
+                elif kind == "crm_stage" and p:  # the stage the lead has NOW, not the one that failed
+                    self.world.pipeline_note(pid, p["stage"], pl.get("note") or p["stage"], okey(self.run_id, "pipe", pid, p["stage"], "held"))
+                elif kind == "owner_note":
+                    self.world.owner_notify(pl["text"], row["key"])
+                self.store.outbox_mark(row["key"], "done")
+                n += 1
+            except WorldError as e:
+                if not e.transient:
+                    self.store.outbox_mark(row["key"], "failed")
+                    self.store.trace(self.run_id, self.now, self.trigger, "lead", {}, "none", 0.0, {"tool": "wait_for_world", "kind": kind, "prospect": pid}, str(e)[:140], "act", "the world refused it for good; not tried again")
+        self.safe("resume_outbox", self.resume_outbox)
+        self.safe("poll_approvals", self.poll_approvals)
+        return n
+
+    def finish_held(self, row: dict, p: dict | None, pl: dict) -> int:
+        """One more try at a held booking or order; the customer hears the result once. Too old, or no longer what they agreed to: the owner gets it, with the reason."""
+        pid = row["prospect"]
+        order = row["kind"] == "order_submit"
+        what = "pilot order" if order else "call"
+        if not p or (p["optout"] and order):
+            self.store.outbox_mark(row["key"], "cancelled")
+            return 0
+        prod = self.main_product()
+        price = self.registry.price(prod["id"], self.pilot_key(prod))
+        why = ""
+        if order and abs(price - float(pl.get("price") or price)) > 0.005:
+            why = f"agreed a pilot at {render.money(float(pl['price']))}, but the order system was down and the price changed before the order went in; they need to agree to the new price"
+        elif time.time() - float(pl.get("since") or time.time()) > config.RETRY_FOR_S or days_between(self.now, pl.get("at") or self.now) > 5:
+            why = f"their {what} has met an outage for too long; it may or may not have gone in (key {row['key']}), so please check before doing it by hand"
+        if why:
+            self.store.outbox_mark(row["key"], "unknown")
+            self.escalate(p, why, "held")
+            return 0
+        if order:
+            r = self.act("pilot", "place_pilot_order", {"prospect": pid, "body": "", "logical_key": f"pilot-held:{pid}", "held": True, "virtual_now": self.now, "owner_approved": True, "reply_to_inbound": True}, lambda: self._place_order(p, notify=False))
+            if r.get("status") != "ordered":
+                return 0
+            wk = str(pl.get("week") or "").replace("week-", "week ")
+            text = f"your pilot order is in (reference {r['order_id']}): {prod['name']} at {{price:{prod['id']}.{self.pilot_key(prod)}}}" + (f", to start in {wk}." if wk else ".") + " The owner has been told."
+            self.notify_owner(f"{p['company']}: pilot order {r['order_id']} is in, after the order system came back.", okey(self.run_id, "held-order", pid))
+        else:
+            slot, err = self._book(p, "held")
+            if not slot:
+                return 0
+            text = f"your call with the owner is booked on {slot}."
+        name = ((self.world.contact_name(pid) or p["name"] or "").split() or ["there"])[0]
+        self.colleague = bool(p["optout"])  # a held call can belong to a colleague of someone who opted out (R5)
+        self.send("pilot", "update_customer", pid, "Your " + what, f"Hi {name}, {text}", f"held:{row['kind']}:{pid}", reply_to_inbound=True, extra_ctx={"independent": True, "owner_approved": True, "colleague": self.colleague})
+        self.colleague = False
+        return 1
 
     def sync_pilots(self) -> int:
         n = 0
@@ -1007,7 +1145,7 @@ class Operator(Executor):
         for row in self.store.q("SELECT * FROM approvals WHERE run_id=? AND status='pending' AND world_id IS NULL", self.run_id):
             a = json.loads(row["action"])  # the first request did not reach the world: ask again with the same key
             try:
-                r = self.world.approval_request(f"{a['tool']} for {a.get('prospect')}", {"local_id": row["id"]}, row["key"])
+                r = self.world.approval_request(f"{a['tool']} for {a.get('prospect')}: {str(a.get('summary') or '')[:240]}", {"local_id": row["id"], "tool": a["tool"], "prospect": a.get("prospect"), "amount_cents": a.get("amount_cents") or 0}, row["key"])
                 self.store.x("UPDATE approvals SET world_id=? WHERE id=?", str(first(r, "approval_id", "id", default="")) or None, row["id"])
             except WorldError:
                 pass
@@ -1375,8 +1513,9 @@ class Operator(Executor):
                 r = self.with_retry("mail_send", lambda: self.world.mail_send(p["pid"], p["email"], pl["subject"], text, row["key"]))
                 self.store.outbox_mark(row["key"], "done", str(first(r, "message_id", "id", default="")))
                 n += 1
-            except WorldError:
-                pass
+            except WorldError as e:
+                if not e.transient:
+                    self.store.outbox_mark(row["key"], "failed")
         return n
 
     def daily_report(self) -> int:

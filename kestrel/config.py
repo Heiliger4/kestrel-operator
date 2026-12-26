@@ -37,4 +37,6 @@ RELAY_KEY = os.environ.get("SIMHOURS_RELAY_KEY", "")
 
 # Time limits from the contract
 DELIVER_ANSWER_WITHIN_S = float(os.environ.get("OPERATOR_DELIVER_WITHIN_S", "40"))
+RETRY_EVERY_S = float(os.environ.get("OPERATOR_RETRY_EVERY_S", "15"))  # how often a write the world could not take is tried again
+RETRY_FOR_S = float(os.environ.get("OPERATOR_RETRY_FOR_S", "1500"))  # after this long (or 5 virtual days) an order or a booking goes to the owner instead
 MODEL_TIME_BUDGET_S = float(os.environ.get("OPERATOR_MODEL_TIME_BUDGET_S", "25"))  # per event: after this many seconds drafts use templates

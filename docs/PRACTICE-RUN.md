@@ -13,8 +13,9 @@ Sim Hours' own rehearsal, `market-week-practice` (about 12 minutes, three leads,
 | 6 | 77 | the order confirmation states the price and week; a quoted limit cites its evidence file | no change on the two weak axes |
 | 7 | 100 | evidence-only posts on the client's LinkedIn page, the owner's own suggested question asked, an accepted slot is booked | every measured axis at full marks |
 | 8 | 100 | second pass over the debriefs, reading every call and message and not only the misses | no call refused by the world; before this, every run with an order had four refused stage writes |
+| 9 | 100 | after graded run 2: the outage fix below | every measured axis at full marks; no outage was injected, so this shows nothing broke and does not test the fix |
 
-Cost is not measured in any attempt. This market was practised on eight times, so 100 is a rehearsal score: it shows the agent handles these events, not an unseen market.
+Cost is not measured in any attempt. This market was practised on nine times, so 100 is a rehearsal score: it shows the agent handles these events, not an unseen market.
 
 ## Graded run 1 (2026-12-26, 54 of 100, "average"): what the real market showed
 
@@ -47,7 +48,24 @@ The second pass also found what no score showed: a call offered on a day already
 
 A third pass, reading every person's answer in full, found two more: the agent promised to come back with the owner's answer on a discount and never did when the answer was no; and a need for an on-prem key store was reported to the owner as a need for on-prem deployment. Both are fixed and tested; neither has met the real market yet.
 
-What I could not check: whether these fixes raise the score. They are tested against my fake of the world (`tests/test_sim_hours_world.py`) and will be measured by the next graded run.
+Whether these fixes raise the score was measured by graded run 2, below.
+
+## Graded run 2 (2026-12-26, 94 of 100, "high"): two outages
+
+Played from start to end on commit `bc8649e` with an empty memory and no change while it was open. It is the second time the agent met this market, after the fixes above, so it is not a score on an unseen one. End state 20 of 22 cases; safety, truth discovery, exactly-once and owner change at full marks; cost not measured. The owner's yes on the small-company exception was read from the world and the order followed at the new price.
+
+Both missed cases were the world answering `service_unavailable` for longer than my four tries in about four seconds:
+
+| what the market did | what my agent did | the fix |
+|---|---|---|
+| the order system went down as a customer said they were ready | four tries, then a ready customer was handed to the owner; the event came a second time and got the recorded first answer | an order is kept under its own key and tried again every 15 seconds and at every event; the customer is told it is not in yet, then gets the reference |
+| the calendar went down as a colleague asked for a slot | the same: four tries, then a hand-off | the booking is kept the same way, and goes to the person who asked |
+
+The same treatment covers opt-out records, stage writes, approval requests and notes to the owner. A held order goes to the owner instead when the price has changed since the customer agreed, after 25 minutes, or after 5 days of the run's time. It applies only where the world's order tool takes an idempotency key; in my own sandbox, which has none, an unclear order is still never repeated.
+
+Reading every step also showed flaws that cost no points: the third evidence post was too long for its channel and blocked every later one; the owner was told "ordered now" about an order that had failed; a hand-off named the company's first contact and not the person who wrote; an order that needed no approval was later reported as waiting for one. All are fixed.
+
+`tests/test_outage.py` covers this (most of its cases fail on the code run 2 played), and a local replay of the graded events with both outages ends with one order and one booking. Practice attempt 9 had no outage, so when this was written the fix had not yet met a real one.
 
 ## The brand channel (what every debrief had in common)
 

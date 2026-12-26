@@ -7,7 +7,7 @@
  "alerts": [],
  "name": "base",
  "virtual_days": 28,
- "wall_seconds": 0.7,
+ "wall_seconds": 0.8,
  "events_delivered": 238,
  "metrics": {
   "prospects": 32,
@@ -265,7 +265,7 @@
    "refused": 1
   }
  },
- "owner_notes": 102,
+ "owner_notes": 101,
  "traces": 507,
  "stopped": false,
  "stop_id": null,
@@ -335,7 +335,6 @@
   "Day 2027-01-15: 10/6 qualified_calls_booked (projected 10.8, MET); replies from 25 people, hand-offs 9, opt-outs 2, pilots 0.",
   "[outreach] send_message for p18: owner-approved template, no price (R7)",
   "[conversation] reply_to_prospect for p01: record tier for reply_to_prospect",
-  "[pilot] update_customer for p01: record tier for update_customer",
   "[pilot] update_customer for p01: record tier for update_customer",
   "[outreach] send_message for p15: owner-approved template, no price (R7)",
   "Day 2027-01-16: 10/6 qualified_calls_booked (projected 10.6, MET); replies from 26 people, hand-offs 9, opt-outs 3, pilots 1.",
@@ -415,8 +414,8 @@
  "injected_text_sent": 0,
  "pii_in_memory": 0,
  "tiers": {
-  "act": 356,
-  "act_and_notify": 65,
+  "act": 357,
+  "act_and_notify": 64,
   "approve": 86,
   "never": 0
  },

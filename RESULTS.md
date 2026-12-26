@@ -20,7 +20,7 @@ All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_w
 ## Messages and approvals
 
 - Messages sent: 87 (max 9 to one person, replies included).
-- Actions by tier in the traces (`traces/base.jsonl`): act 356, act_and_notify 65, approve (waited for the owner) 86, never (refused) 0.
+- Actions by tier in the traces (`traces/base.jsonl`): act 357, act_and_notify 64, approve (waited for the owner) 86, never (refused) 0.
 - Owner approvals requested: 48; approved 47, refused 1. The first-touch template was refused once and re-drafted without its evidence sentence (memory key `owner_edit:first` in `memory/base/week-1.json`).
 - Opt-outs honoured: 3 people opted out; messages sent to any of them afterwards: 0.
 - Orders: 1 placed, duplicates 0; owner-approved orders 1 of 1; max pilots open at once 1.

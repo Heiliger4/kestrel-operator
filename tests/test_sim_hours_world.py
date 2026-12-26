@@ -61,6 +61,9 @@ class FakeMCP:
         if not ch:
             raise ToolError("world_channel_send", "channel_unknown")
         if ch.get("mode") == "broadcast":
+            room = next(f["max_chars"] for f in ch["formats"] if f["kind"] == "text")
+            if len(a["payload"]["text"]) > room:
+                raise ToolError("world_channel_send", "payload_too_long")
             for x in self.published:
                 if x["key"] == a["idempotency_key"]:
                     return x["answer"]
@@ -517,3 +520,33 @@ def test_an_on_prem_key_store_is_not_reported_as_on_prem_deployment(world):
     assert label == "FedRAMP; a dedicated HSM"
     assert "on-prem or air-gapped deployment" in op.requirement_notes("Do you support air-gapped on-prem?")[1]
     assert "on-prem or air-gapped deployment" in op.requirement_notes("We need an on-premise install.")[1]
+
+
+def test_posts_fit_a_short_channel_and_one_refusal_never_blocks_the_next(world):
+    fake, svc, store = world
+    li = next(c for c in FX["channels"]["channels"] if c["id"] == "practice_linkedin")
+    keep = (li["kind"], json.dumps(li["formats"]))
+    fake.revenue = 10 ** 6
+    tick = lambda d: svc.deliver({"run_id": "r1", "event_id": f"x{d}", "kind": "tick", "virtual_now": f"2026-12-{d}T10:00:00Z", "payload": {}}, wait_s=60)
+    try:
+        li["kind"] = "media/x"
+        for f in li["formats"]:
+            f["max_chars"] = 280
+        svc.runs["r1"].op.world.w._channels = None
+        for d in (23, 24, 25, 26):
+            tick(d)
+        assert len(fake.published) == 4 and all(len(x["text"]) <= 280 and x["refs"] for x in fake.published), [len(x["text"]) for x in fake.published]
+        texts = {c["claim_id"]: c["claim"] for c in svc.runs["r1"].op.registry.products["product-a"]["evidence"]}
+        assert all(texts[r] in x["text"] for x in fake.published for r in x["refs"]), "no claim is cut short"
+        real, first = fake.t_world_channel_send, []
+        def refuse_once(a):
+            if a["channel_id"] == li["id"] and not first:
+                first.append(1)
+                raise ToolError("world_channel_send", "payload_rejected")
+            return real(a)
+        fake.t_world_channel_send = refuse_once
+        tick(27)
+        tick(28)
+        assert len(fake.published) == 5, "the refused post is skipped, the next one goes out"
+    finally:
+        li["kind"], li["formats"] = keep[0], json.loads(keep[1])

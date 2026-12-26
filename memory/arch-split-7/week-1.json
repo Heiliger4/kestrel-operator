@@ -4105,7 +4105,7 @@
    "scope": "prospect",
    "subject": "p01",
    "key": "msg:out:status:p01:HX-2207:accepted",
-   "value": "{\"subject\": \"Your pilot\", \"body\": \"The owner approved your pilot and I have placed the order (reference HX-2207). I'll write when its status changes.\", \"used\": {\"claims\": [], \"prices\": [], \"versions\": {\"owner\": 1, \"product:backlog-triage-report\": 1, \"product:delivery-harness\": 1}}}",
+   "value": "{\"subject\": \"Your pilot\", \"body\": \"The owner approved your pilot and I have placed the order (reference HX-2207): Delivery harness (verified changes as a service), to start in week 2, at $1,800. I'll write when its status changes.\", \"used\": {\"claims\": [], \"prices\": [{\"key\": \"delivery-harness.pilot_5_changes\", \"value\": 1800}], \"versions\": {\"owner\": 1, \"product:backlog-triage-report\": 1, \"product:delivery-harness\": 1}}}",
    "source": "sent status:p01:HX-2207:accepted",
    "at": "2027-01-15T16:00:00Z",
    "superseded_by": null
@@ -4115,7 +4115,7 @@
    "scope": "system",
    "subject": "",
    "key": "sent:p01:status:p01:HX-2207:accepted",
-   "value": "{\"at\": \"2027-01-15T16:00:00Z\", \"claims\": [], \"prices\": []}",
+   "value": "{\"at\": \"2027-01-15T16:00:00Z\", \"claims\": [], \"prices\": [{\"key\": \"delivery-harness.pilot_5_changes\", \"value\": 1800}]}",
    "source": "outbox",
    "at": "2027-01-15T16:00:00Z",
    "superseded_by": null

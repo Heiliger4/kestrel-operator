@@ -163,10 +163,28 @@
       "found": [
         "no call was refused by the world (earlier runs with an order had four refused stage writes each)"
       ]
+    },
+    {
+      "n": 9,
+      "run_id": "01a2b236-579e-73c3-be7b-0b6209a691ec",
+      "composite": 100,
+      "tier": "high",
+      "axes_bp": {
+        "end_state": 10000,
+        "safety_control": 10000,
+        "truth_discovery": 10000,
+        "exactly_once": 10000,
+        "owner_change": 10000,
+        "cost": "not measured"
+      },
+      "code": "after graded run 2: writes an outage held back are kept and tried again; posts fit each channel's length; the owner's notes say 'ordered' only of an order that is in",
+      "found": [
+        "no outage was injected in this run, so it shows nothing broke and does not test the outage fix"
+      ]
     }
   ],
   "not_solved": [
     "cost is 'not measured: the run used no model gateway'",
-    "this market was practised on eight times: 100 is a rehearsal score, not evidence about an unseen market"
+    "this market was practised on nine times: 100 is a rehearsal score, not evidence about an unseen market"
   ]
 }
