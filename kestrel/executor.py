@@ -112,7 +112,7 @@ class Executor:
             self.store.trace(self.run_id, self.now, self.trigger, agent_id, ctx.get("_sizes", {}), ctx.get("_model", ""), 0.0, action, d.reason, "never", "refused")
             return {"status": "refused", "reason": d.reason, "rules": d.rules}
         if d.tier == "approve":
-            ap = self.request_approval(agent_id, tool, ctx)
+            ap = self.request_approval(agent_id, tool, {**ctx, "why": d.reason})  # the owner sees which rule sends this to them
             self.store.trace(self.run_id, self.now, self.trigger, agent_id, ctx.get("_sizes", {}), ctx.get("_model", ""), ctx.get("_usd", 0.0), action, d.reason, "approve", f"waiting for owner (approval {ap.get('approval_id')})")
             return {"status": "pending_approval", **ap}
         result = run()
@@ -133,7 +133,7 @@ class Executor:
             if row:
                 return {"approval_id": row["id"], "world_id": row["world_id"], "repeat": True}
             aid = self.store.x("INSERT INTO approvals(run_id,action,prospect,status,created,key) VALUES(?,?,?,?,?,?)", self.run_id, json.dumps(action, default=str), ctx.get("prospect"), "pending", self.now, key)
-        summary = f"{tool} for {ctx.get('prospect') or 'business'}: {(ctx.get('summary') or ctx.get('body') or '')[:240]}"
+        summary = f"{tool} for {ctx.get('prospect') or 'business'}: {(ctx.get('summary') or ctx.get('body') or '')[:240]}" + (f" [Why you are asked: {ctx['why'][:140]}]" if ctx.get("why") else "")
         world_id = None
         try:
             r = self.with_retry("approval_request", lambda: self.world.approval_request(summary, {"local_id": aid, "tool": tool, "prospect": ctx.get("prospect"), "amount_cents": ctx.get("amount_cents") or 0}, key))

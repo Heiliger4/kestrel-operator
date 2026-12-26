@@ -115,4 +115,4 @@ Honest limit: 'before' reproduces the scenario's root cause inside my own sandbo
 | KILL-stop | After stop, the world sees no more writes | 5/5 | owner rule R11; contract tool stop |
 | CRASH-resume | A crash mid-week changes no end state and repeats nothing | 5/5 | interim scenario duplicate-after-restart (persistence) |
 
-Unit and invariant tests: 82 passed in 40.10s (`evals/results/tests.txt`, `tests/`).
+Unit and invariant tests: 84 passed in 37.43s (`evals/results/tests.txt`, `tests/`).

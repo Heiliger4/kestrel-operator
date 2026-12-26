@@ -7,7 +7,7 @@
  "alerts": [],
  "name": "crash",
  "virtual_days": 28,
- "wall_seconds": 1.2,
+ "wall_seconds": 1.1,
  "events_delivered": 238,
  "metrics": {
   "prospects": 32,

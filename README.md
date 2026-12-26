@@ -41,4 +41,4 @@ scripts/run_all.sh                                        # everything above + t
 - **Mine this week:** everything else: registries and schemas, executor, policy, render guard, memory, store, contract service, agents, sandbox market and world, evals, tests, doc generator.
 - **Ideas credited:** Standard Webhooks and the MCP streamable-HTTP protocol (contract transport); outbox pattern for exactly-once; Greshake et al. 2023 (indirect prompt injection); Feng et al. 2025 (levels of autonomy); the interim Sim Hours scenarios as eval sources.
 
-Unit and invariant tests: 82 passed in 40.10s.
+Unit and invariant tests: 84 passed in 37.43s.

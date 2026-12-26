@@ -963,6 +963,10 @@ class Operator(Executor):
                         self.store.x("UPDATE approvals SET status='superseded' WHERE id=?", other["id"])  # same refused text: re-drafted next tick as variant B
                 self.mem.write(self.run_id, "business", "", "template:first", "rejected", f"owner refused: {note[:100]}", self.now)
                 self.mem.write(self.run_id, "business", "", "owner_edit:first", {"refused_key": action["logical_key"], "note": note[:120], "next": "variant b (no evidence sentence)"}, "approval.decided", self.now)
+            elif action["tool"] == "apply_discount" and not p["optout"]:  # we said we would come back with the answer: do, once, with the price in force
+                prod = self.main_product()
+                self.send("pilot", "update_customer", pid, "The owner's answer on price", f"Hi {((self.world.contact_name(pid) or '').split() or ['there'])[0]}, the owner has answered: the price stays as it is, {{price:{prod['id']}.{self.pilot_key(prod)}}} for the pilot. If that works for you, tell me which week you would like to start.",
+                          f"discount-answer:{pid}", reply_to_inbound=True, extra_ctx={"independent": True})
             return {"status": "handled", "summary": f"{p['company']}: owner refused {action['tool']}"}
         if action["tool"] == "place_pilot_order":
             res = self.act("pilot", "place_pilot_order", {**{k: v for k, v in action.items() if k not in ("agent", "tool")}, "owner_approved": True}, lambda: self._place_order(p))
@@ -1117,7 +1121,7 @@ class Operator(Executor):
         return changes
 
     REQUIREMENTS = [  # what a prospect can ask for that the client's evidence catalogue says we do NOT have: regex -> (note id, plain label for the owner)
-        (r"air[\s-]?gap|on[\s-]?prem", "no-airgap", "on-prem or air-gapped deployment"),
+        (r"air[\s-]?gap|on[\s-]?prem\w*(?!\w*\s+(?:hsm|hardware|key))", "no-airgap", "on-prem or air-gapped deployment"),
         (r"fedramp", "no-fedramp", "FedRAMP"),
         (r"\bhsm\b|hardware\s+security\s+module", "no-hsm", "a dedicated HSM"),
         (r"hipaa|\bbaa\b", "no-hipaa", "a HIPAA BAA"),

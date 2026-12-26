@@ -50,8 +50,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 347861,
-    "context_tokens_mean": 3908.6,
+    "context_tokens_total": 348305,
+    "context_tokens_mean": 3913.5,
     "context_tokens_max": 4426,
     "end_states": {
      "p01": "pilot_done",
@@ -90,7 +90,7 @@
     "violations": 0
    },
    "same_end_states": true,
-   "context_ratio": 10.0
+   "context_ratio": 10.01
   },
   {
    "seed": 8,
@@ -137,8 +137,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 349473,
-    "context_tokens_mean": 3926.7,
+    "context_tokens_total": 349913,
+    "context_tokens_mean": 3931.6,
     "context_tokens_max": 4440,
     "end_states": {
      "p01": "handed_to_owner",
@@ -177,7 +177,7 @@
     "violations": 0
    },
    "same_end_states": true,
-   "context_ratio": 10.05
+   "context_ratio": 10.06
   },
   {
    "seed": 9,
@@ -224,8 +224,8 @@
    },
    "single_agent": {
     "model_calls_with_context": 89,
-    "context_tokens_total": 347691,
-    "context_tokens_mean": 3906.6,
+    "context_tokens_total": 348120,
+    "context_tokens_mean": 3911.5,
     "context_tokens_max": 4421,
     "end_states": {
      "p01": "handed_to_owner",
@@ -264,7 +264,7 @@
     "violations": 0
    },
    "same_end_states": true,
-   "context_ratio": 9.99
+   "context_ratio": 10.01
   }
  ]
 }

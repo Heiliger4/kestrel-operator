@@ -50,9 +50,9 @@ Owner event on virtual day 10 (pilot price 1800 -> 2000). Quotes sent after it a
 
 | seed | mean context tokens per model call, split | one agent | ratio | same end states |
 |---|---|---|---|---|
-| 7 | 391.0 | 3908.6 | 10.0x | True |
-| 8 | 390.8 | 3926.7 | 10.05x | True |
-| 9 | 390.9 | 3906.6 | 9.99x | True |
+| 7 | 391.0 | 3913.5 | 10.01x | True |
+| 8 | 390.8 | 3931.6 | 10.06x | True |
+| 9 | 390.9 | 3911.5 | 10.01x | True |
 
 ### Model cost: online run with free-tier models (`runs/online.json`)
 

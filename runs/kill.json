@@ -7,7 +7,7 @@
  "alerts": [],
  "name": "kill",
  "virtual_days": 28,
- "wall_seconds": 0.8,
+ "wall_seconds": 0.6,
  "events_delivered": 236,
  "metrics": {
   "prospects": 32,

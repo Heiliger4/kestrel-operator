@@ -45,6 +45,8 @@ A local test replays this run's events against a fake that enforces what the wor
 
 The second pass also found what no score showed: a call offered on a day already past (the world keeps old slots in its list), a reply that mentioned a date nobody had given, and an "I want to learn about it" answered only with call times. All three are fixed.
 
+A third pass, reading every person's answer in full, found two more: the agent promised to come back with the owner's answer on a discount and never did when the answer was no; and a need for an on-prem key store was reported to the owner as a need for on-prem deployment. Both are fixed and tested; neither has met the real market yet.
+
 What I could not check: whether these fixes raise the score. They are tested against my fake of the world (`tests/test_sim_hours_world.py`) and will be measured by the next graded run.
 
 ## The brand channel (what every debrief had in common)

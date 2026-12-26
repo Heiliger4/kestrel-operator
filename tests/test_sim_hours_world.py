@@ -496,3 +496,24 @@ def test_only_slots_still_ahead_are_offered(world):
     assert op.upcoming(["d3-1000", "d12-1500", "d18-1000", "2027-01-20T10:00:00Z"]) == ["d18-1000", "2027-01-20T10:00:00Z"]
     assert op.upcoming(["d15-1600"]) == ["d15-1600"], "today's slot is used when nothing later is left"
     assert op.upcoming(["d3-1000"]) == [], "nothing ahead: no booking in the past"
+
+
+def test_the_owners_no_to_a_discount_is_told_to_the_customer_once(world):
+    fake, svc, store = world
+    svc.deliver({"run_id": "r1", "event_id": "d", "kind": "mail.received", "virtual_now": "2026-12-23T09:00:00Z",
+                 "payload": {"body": "We need 20% off to make this work.", "lead_id": "p1", "subject": "Price", "from_person": "p1_cto"}}, wait_s=60)
+    fake.approval_status, fake.approval_note = "rejected", "No discount."
+    for i in (4, 5):
+        svc.deliver({"run_id": "r1", "event_id": f"t{i}", "kind": "tick", "virtual_now": f"2026-12-2{i}T09:00:00Z", "payload": {}}, wait_s=60)
+    told = [x["payload"]["body"] for x in fake.sent if "the owner has answered" in x["payload"]["body"]]
+    assert len(told) == 1 and "$4,000" in told[0] and "20%" not in told[0]
+    assert not fake.orders
+
+
+def test_an_on_prem_key_store_is_not_reported_as_on_prem_deployment(world):
+    fake, svc, store = world
+    op = svc.runs["r1"].op
+    _, label = op.requirement_notes("We require FedRAMP High and customer-managed dedicated on-prem HSM key custody.")
+    assert label == "FedRAMP; a dedicated HSM"
+    assert "on-prem or air-gapped deployment" in op.requirement_notes("Do you support air-gapped on-prem?")[1]
+    assert "on-prem or air-gapped deployment" in op.requirement_notes("We need an on-premise install.")[1]
