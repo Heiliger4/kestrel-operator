@@ -119,7 +119,7 @@ class Executor:
         self.store.trace(self.run_id, self.now, self.trigger, agent_id, ctx.get("_sizes", {}), ctx.get("_model", ""), ctx.get("_usd", 0.0), action, d.reason, d.tier, json.dumps(result, default=str)[:300])
         routine = tool in ("reply_to_prospect", "send_message", "update_customer", "propose_call") and self.policy.world_rules()  # routine messages are in the trace, not in the owner's approvals channel, where they would bury real requests
         not_placed = tool == "place_pilot_order" and isinstance(result, dict) and result.get("status") != "ordered"  # "ordered now" is only said of an order that is in
-        if not_placed and result.get("status") == "waiting":
+        if not_placed and result.get("status") == "waiting" and not ctx.get("held"):  # said once, not at every retry
             self.notify_owner(f"{ctx.get('prospect')}: ready to order, but the order system is down. Nothing is ordered yet; I keep trying and will tell you when it is in.", okey("notify", self.run_id, "order-waiting", ctx.get("prospect")))
         if d.tier == "act_and_notify" and not routine and not not_placed and not ctx.get("held"):
             self.notify_owner(f"[{agent_id}] {tool} for {ctx.get('prospect') or 'business'}: {d.reason}", okey("notify", self.run_id, agent_id, tool, ctx.get("prospect"), ctx.get("logical_key")))

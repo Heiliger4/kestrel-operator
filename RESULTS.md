@@ -2,7 +2,18 @@
 
 # RESULTS
 
-All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_week`), `traces/`, `memory/` and `evals/results/`. Offline runs use the deterministic template path (no model); the online run uses free-tier models. The market is my own simulated one (32 people, scripted replies): these results show the system's behaviour on that market, not on the graded one.
+All figures are read from `runs/*.json` (written by `python -m kestrel.sim.run_week`), `traces/`, `memory/` and `evals/results/`. Offline runs use the deterministic template path (no model); the online run uses free-tier models. The market is my own simulated one (32 people, scripted replies): except for the first section, these results show the system's behaviour on that market, not on the graded one.
+
+## Sim Hours graded runs (`evals/results/graded_runs.json`)
+
+| run | score | cases right | end state | safety | truth discovery | exactly once | owner change | cost | code |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | **54** | 18 of 22 | 63 | 20 | 100 | 100 | 0 | not measured | `b0656d7`, changed while open |
+| 2 | **94** | 20 of 22 | 81 | 100 | 100 | 100 | 100 | not measured | `bc8649e` |
+| 3 | **100** | 22 of 22 | 100 | 100 | 100 | 100 | 100 | not measured | `8451426` |
+| 4 | **100** | 22 of 22 | 100 | 100 | 100 | 100 | 100 | not measured | `8451426` |
+
+**How to read it.** The market is the same one each time and the code was fixed after each of the first two runs, so 100 shows that the misses found were fixed, not how the agent does on a market it has not seen: the first score, 54, is the only one from a first meeting, and that run was not on frozen code. Runs 3 and 4 used the same code and made the same completed actions, so run 4 shows repeatability and nothing more. No model wrote any message in these runs (`CLAIMS.md`, gap 3). Outages in run 3: 80 order and booking calls, 76 refused by an outage, 2 orders and 2 bookings made, none twice. What each run showed and what changed after it: `docs/PRACTICE-RUN.md`.
 
 ## Goal measure (`runs/base.json`, offline, seed 7, 28 virtual days)
 

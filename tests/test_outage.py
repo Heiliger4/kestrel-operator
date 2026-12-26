@@ -122,6 +122,40 @@ def test_a_price_change_during_the_outage_is_never_charged_silently(world):
     assert wait(lambda: op.prospect("p1")["stage"] == "handed_to_owner") and not fake.orders, "they agreed to another price: a person asks them"
 
 
+def order_reasons(store):
+    return [r["reason"] for r in store.q("SELECT action, reason FROM traces ORDER BY id") if json.loads(r["action"]).get("tool") == "place_pilot_order"]
+
+
+def test_a_retried_order_never_claims_an_approval_nobody_gave_and_the_owner_is_told_once(world):
+    fake, svc, store = world
+    st = down(fake, {"crm_submit_delivery_order"})
+    mail(svc, "o", "p1", "p1_cto", "We are ready to order the pilot for week-2.")
+    assert wait(lambda: st["tries"].get("crm_submit_delivery_order", 0) >= 4)
+    st["down"] = False
+    assert wait(lambda: len(fake.orders) == 1)
+    assert not [r for r in order_reasons(store) if "approved" in r], "the trace says why the order was allowed, and nobody approved it"
+    assert len([a for n, a in fake.log if n == "teamchat_post" and "order system is down" in a["text"]]) == 1, "sent once, not at every retry"
+
+
+def test_a_rule_that_comes_during_the_outage_stops_the_held_order_until_the_owner_says_yes(world):
+    fake, svc, store = world
+    st = down(fake, {"crm_submit_delivery_order"})
+    mail(svc, "o", "p1", "p1_cto", "We are ready to order the pilot for week-2.")
+    op = svc.runs["r1"].op
+    data = json.loads(store.one("SELECT data FROM prospects WHERE run_id='r1' AND pid='p1'")["data"] or "{}")
+    store.x("UPDATE prospects SET data=? WHERE run_id='r1' AND pid='p1'", json.dumps({**data, "size": 8}))
+    op.mem.write("r1", "business", "", "approval_below_size", 10, "owner.changed", "2026-12-24T09:00:00Z")
+    st["down"] = False
+    assert wait(lambda: fake.approvals and len(bodies(fake, "p1_cto")) == 2)
+    time.sleep(0.8)
+    assert not fake.orders and len(fake.approvals) == 1 and fake.approvals[0]["subject"] == "p1", "asked once, nothing ordered"
+    assert "owner's confirmation" in bodies(fake, "p1_cto")[1]
+    row = store.one("SELECT * FROM approvals WHERE run_id='r1' AND prospect='p1'")
+    svc.deliver({"run_id": "r1", "event_id": "yes", "kind": "approval.decided", "virtual_now": "2026-12-24T10:00:00Z", "payload": {"approval_id": row["world_id"], "status": "approved", "note": "Approved."}}, wait_s=60)
+    assert wait(lambda: len(fake.orders) == 1 and len(bodies(fake, "p1_cto")) == 3)
+    assert "the owner approved your pilot" in bodies(fake, "p1_cto")[2] and op.prospect("p1")["stage"] == "pilot_ordered"
+
+
 def test_an_outage_that_never_ends_goes_to_the_owner_and_the_kill_switch_stops_the_retries(world, monkeypatch):
     fake, svc, store = world
     st = down(fake, {"crm_submit_delivery_order"})

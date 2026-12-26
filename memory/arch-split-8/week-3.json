@@ -613,16 +613,6 @@
   {
    "id": 62,
    "scope": "prospect",
-   "subject": "p01",
-   "key": "fit",
-   "value": "{\"fit\": \"good\", \"why\": \"backlog 41, budget 3000; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 63,
-   "scope": "prospect",
    "subject": "p27",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
@@ -631,7 +621,7 @@
    "superseded_by": null
   },
   {
-   "id": 64,
+   "id": 63,
    "scope": "prospect",
    "subject": "p28",
    "key": "discovery",
@@ -641,7 +631,7 @@
    "superseded_by": null
   },
   {
-   "id": 65,
+   "id": 64,
    "scope": "prospect",
    "subject": "p29",
    "key": "discovery",
@@ -651,7 +641,7 @@
    "superseded_by": null
   },
   {
-   "id": 66,
+   "id": 65,
    "scope": "prospect",
    "subject": "p30",
    "key": "discovery",
@@ -661,17 +651,7 @@
    "superseded_by": null
   },
   {
-   "id": 67,
-   "scope": "prospect",
-   "subject": "p02",
-   "key": "fit",
-   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 60, budget 450; fit signs: well-specified small changes + a reviewer\"}",
-   "source": "research agent (rules in code)",
-   "at": "2027-01-11T08:00:00Z",
-   "superseded_by": null
-  },
-  {
-   "id": 68,
+   "id": 66,
    "scope": "prospect",
    "subject": "p31",
    "key": "discovery",
@@ -681,12 +661,32 @@
    "superseded_by": null
   },
   {
-   "id": 69,
+   "id": 67,
    "scope": "prospect",
    "subject": "p32",
    "key": "discovery",
    "value": "{\"asked\": 0, \"why\": \"no contact to ask\"}",
    "source": "discovery",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 68,
+   "scope": "prospect",
+   "subject": "p01",
+   "key": "fit",
+   "value": "{\"fit\": \"good\", \"why\": \"backlog 41, budget 3000; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
+   "at": "2027-01-11T08:00:00Z",
+   "superseded_by": null
+  },
+  {
+   "id": 69,
+   "scope": "prospect",
+   "subject": "p02",
+   "key": "fit",
+   "value": "{\"fit\": \"maybe\", \"why\": \"backlog 60, budget 450; fit signs: well-specified small changes + a reviewer\"}",
+   "source": "research agent (rules in code)",
    "at": "2027-01-11T08:00:00Z",
    "superseded_by": null
   },

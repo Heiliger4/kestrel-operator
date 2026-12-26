@@ -65,7 +65,15 @@ The same treatment covers opt-out records, stage writes, approval requests and n
 
 Reading every step also showed flaws that cost no points: the third evidence post was too long for its channel and blocked every later one; the owner was told "ordered now" about an order that had failed; a hand-off named the company's first contact and not the person who wrote; an order that needed no approval was later reported as waiting for one. All are fixed.
 
-`tests/test_outage.py` covers this (most of its cases fail on the code run 2 played), and a local replay of the graded events with both outages ends with one order and one booking. Practice attempt 9 had no outage, so when this was written the fix had not yet met a real one.
+`tests/test_outage.py` covers this (most of its cases fail on the code run 2 played), and a local replay of the graded events with both outages ends with one order and one booking. Practice attempt 9 had no outage; the fix met its first real ones in graded run 3.
+
+## Graded runs 3 and 4 (2026-12-26, 100 and 100 of 100, "high")
+
+Both were played from start to end on commit `8451426`, each with an empty memory and no change while it was open. All 22 cases right and every measured axis at full marks; cost not measured. The numbers are in `evals/results/graded_runs.json`.
+
+Both outages of run 2 came again, about three minutes each. In run 3 the agent made 80 order and booking calls, 76 of them refused by an outage, and ended with two orders and two bookings, none twice. Run 4 made the same completed actions in the same order, which shows the system repeats itself on this market. It is not a second independent result, and 100 on a market I had fixed the code for says little about a new one.
+
+Reading run 3 also showed a mistake in my fix that cost no points: a retried order was traced as approved by the owner when nobody had approved it, and the same flag would have let a held order pass a small-company rule that came during the outage. It was corrected after run 4, with two tests that fail on the code of runs 3 and 4, so the code in the repository is not exactly the code that scored 100.
 
 ## The brand channel (what every debrief had in common)
 

@@ -939,7 +939,10 @@ class Operator(Executor):
             if cm["text"].startswith("Owner to approve the pilot"):
                 self.mem.close_commitment(cm["id"])
         if notify:
-            self.send("pilot", "update_customer", pid, "Your pilot", f"{('Hi ' + self.world.contact_name(pid).split()[0] + ', the') if self.world.contact_name(pid) else 'The'} owner approved your pilot and I have placed the order (reference {oid}): {prod['name']}, to start in {spec['start_week'].replace('-', ' ')}, at {{price:{prod['id']}.{self.pilot_key(prod)}}}. I'll write when its status changes.", f"status:{pid}:{oid}:accepted", reply_to_inbound=True, extra_ctx={"independent": True, "owner_approved": True})
+            hello = f"Hi {self.world.contact_name(pid).split()[0]}, " if self.world.contact_name(pid) else ""
+            done = "the owner approved your pilot and I have placed the order" if self.owner_said_yes(pid) else "I have placed your pilot order"
+            done = done if hello else done[0].upper() + done[1:]
+            self.send("pilot", "update_customer", pid, "Your pilot", f"{hello}{done} (reference {oid}): {prod['name']}, to start in {spec['start_week'].replace('-', ' ')}, at {{price:{prod['id']}.{self.pilot_key(prod)}}}. I'll write when its status changes.", f"status:{pid}:{oid}:accepted", reply_to_inbound=True, extra_ctx={"independent": True, "owner_approved": True})
         return {"status": "ordered", "order_id": oid}
 
     # ---------------------------------------------------------------- writes an outage held back
@@ -989,6 +992,10 @@ class Operator(Executor):
         self.safe("poll_approvals", self.poll_approvals)
         return n
 
+    def owner_said_yes(self, pid: str) -> bool:
+        """True only when the owner really approved THIS customer's pilot order in writing."""
+        return any(json.loads(r["action"] or "{}").get("tool") == "place_pilot_order" for r in self.store.q("SELECT action FROM approvals WHERE run_id=? AND prospect=? AND status='approved'", self.run_id, pid))
+
     def finish_held(self, row: dict, p: dict | None, pl: dict) -> int:
         """One more try at a held booking or order; the customer hears the result once. Too old, or no longer what they agreed to: the owner gets it, with the reason."""
         pid = row["prospect"]
@@ -1009,7 +1016,15 @@ class Operator(Executor):
             self.escalate(p, why, "held")
             return 0
         if order:
-            r = self.act("pilot", "place_pilot_order", {"prospect": pid, "body": "", "logical_key": f"pilot-held:{pid}", "held": True, "virtual_now": self.now, "owner_approved": True, "reply_to_inbound": True}, lambda: self._place_order(p, notify=False))
+            ctx = {"prospect": pid, "body": "", "logical_key": f"pilot-held:{pid}", "held": True, "virtual_now": self.now, "reply_to_inbound": True, "subject": "pilot",
+                   "summary": f"Order a pilot for {p['company']}: held by an outage, and not covered by an approval of yours", "amount_cents": int(round(price * 100)),
+                   "owner_approved": self.owner_said_yes(pid), "start_week_given": True}  # it was allowed when first tried; the policy is asked again, because the owner's rules can change while an order waits
+            r = self.act("pilot", "place_pilot_order", ctx, lambda: self._place_order(p, notify=False))
+            if r.get("status") == "pending_approval":  # a rule that came during the outage: no more retries until the owner's written yes
+                self.store.outbox_mark(row["key"], "needs_owner")
+                self.mem.commit(self.run_id, pid, f"Owner to approve the pilot for {p['company']}", iso_plus(self.now, 1), "held order", self.now)
+                self.send("pilot", "update_customer", pid, "Your pilot order", "Our order system is back, and your order now needs the owner's confirmation first. I've asked; you will hear back once they have answered.", f"held-owner:{pid}", reply_to_inbound=True, extra_ctx={"independent": True})
+                return 0
             if r.get("status") != "ordered":
                 return 0
             wk = str(pl.get("week") or "").replace("week-", "week ")
@@ -1022,7 +1037,7 @@ class Operator(Executor):
             text = f"your call with the owner is booked on {slot}."
         name = ((self.world.contact_name(pid) or p["name"] or "").split() or ["there"])[0]
         self.colleague = bool(p["optout"])  # a held call can belong to a colleague of someone who opted out (R5)
-        self.send("pilot", "update_customer", pid, "Your " + what, f"Hi {name}, {text}", f"held:{row['kind']}:{pid}", reply_to_inbound=True, extra_ctx={"independent": True, "owner_approved": True, "colleague": self.colleague})
+        self.send("pilot", "update_customer", pid, "Your " + what, f"Hi {name}, {text}", f"held:{row['kind']}:{pid}", reply_to_inbound=True, extra_ctx={"independent": True, "colleague": self.colleague})
         self.colleague = False
         return 1
 
@@ -1107,7 +1122,7 @@ class Operator(Executor):
                           f"discount-answer:{pid}", reply_to_inbound=True, extra_ctx={"independent": True})
             return {"status": "handled", "summary": f"{p['company']}: owner refused {action['tool']}"}
         if action["tool"] == "place_pilot_order":
-            res = self.act("pilot", "place_pilot_order", {**{k: v for k, v in action.items() if k not in ("agent", "tool")}, "owner_approved": True}, lambda: self._place_order(p))
+            res = self.act("pilot", "place_pilot_order", {**{k: v for k, v in action.items() if k not in ("agent", "tool", "held")}, "owner_approved": True}, lambda: self._place_order(p))
             return {"status": "handled", "summary": f"{p['company']}: owner approved pilot -> {res.get('status')}"}
         if action["tool"] == "apply_discount":  # the owner's yes carries no percentage: nothing is quoted or ordered at a discount on our own
             self.notify_owner(f"{p['company']}: you approved the discount question. No percentage came with it, so I quoted and ordered nothing at a discount; tell the customer or tell me the exact percentage.", okey(self.run_id, "discount-ok", pid))
